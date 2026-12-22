@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadControl, étude technique</title>
+<meta name="claude:search" content="Étude d'un projet de tablettes murales natives pour Home Assistant : architecture, appairage sécurisé, profils et dashboards. Contient une maquette de tablette interactive où l'on change de profil. Page de travail en français.">
+<style>
+:root{ /* document en colonne ; la maquette de tablette est le seul objet "écran" */
+ --bg:#f2f4f3; --surface:#fff; --ink:#17231f; --muted:#56665f; --line:#d5dcd8;
+ --accent:#0b7a66; --warn:#9a5b00;
+ --display:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;
+ --body:"IBM Plex Sans",system-ui,sans-serif;
+ color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101614;--surface:#18201d;--ink:#e6eeea;--muted:#9bada5;--line:#2c3833;--accent:#4fc7ac;--warn:#e0a24a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101614;--surface:#18201d;--ink:#e6eeea;--muted:#9bada5;--line:#2c3833;--accent:#4fc7ac;--warn:#e0a24a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
+main{max-width:860px;margin:0 auto;padding:32px 20px 64px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:34px} h2{font-size:24px;margin:48px 0 12px;padding-top:20px;border-top:1px solid var(--line)} h3{font-size:18px;margin:24px 0 6px}
+p,ul,ol{margin:8px 0;max-width:68ch} li{margin:4px 0}
+.lead{color:var(--muted);font-size:18px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+figure{margin:20px 0} figcaption{font-size:14px;color:var(--muted)}
+svg{max-width:100%;height:auto;display:block}
+.note{border-left:4px solid var(--warn);background:var(--surface);padding:10px 14px;margin:14px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.tabs button{font:600 14px var(--body);padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tablet{background:#0a0f0d;border-radius:22px;padding:14px;color:#e8f0ec;--on:#f5c451}
+.bar{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#8fa39a;padding:2px 4px 10px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;grid-auto-rows:92px}
+.tile{font:inherit;text-align:left;border:0;border-radius:10px;background:#1a2420;color:inherit;padding:10px;display:flex;flex-direction:column;justify-content:space-between;line-height:1.25;overflow:hidden}
+button.tile{cursor:pointer}
+.tile b{font:600 22px var(--display);font-variant-numeric:tabular-nums}
+.tile span{font-size:13px}
+.tile.on{background:var(--on);color:#241a00}
+.wide{grid-column:span 2}
+@media (max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+</head>
+<body>
+<main>
+<h1>PadControl : des tablettes murales natives pour Home Assistant</h1>
+<p class="lead">Première version de l'étude. L'idée est faisable avec les API normales de Home Assistant. Les deux points qui décideront de la réussite sont la version d'Android de tes tablettes et la maîtrise du périmètre des dashboards.</p>
+
+<h2>Le besoin</h2>
+<div class="tw"><table>
+<tr><th>Problème</th><th>Réponse proposée</th></tr>
+<tr><td>Application HA lente sur de vieilles tablettes</td><td>Interface Android native, sans WebView</td></tr>
+<tr><td>Mode kiosque web payant ou peu optimisé</td><td>Kiosque intégré à l'application</td></tr>
+<tr><td>Droits trop larges donnés à l'utilisateur</td><td>Aucun compte ni jeton HA sur la tablette ; l'intégration contrôle chaque action</td></tr>
+</table></div>
+
+<h2>Architecture</h2>
+<figure>
+<svg viewBox="0 0 820 230" role="img" aria-label="La tablette parle uniquement à l'intégration PadControl, qui est la seule à accéder aux entités de Home Assistant.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="70" width="170" height="90" rx="10"/>
+<rect x="330" y="20" width="480" height="200" rx="10" stroke-dasharray="5 4"/>
+<rect x="350" y="70" width="200" height="90" rx="10" style="stroke:var(--accent);stroke-width:3"/>
+<rect x="640" y="70" width="150" height="90" rx="10"/>
+<path d="M182 115H346" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M552 115H636" marker-start="url(#a)" marker-end="url(#a)"/>
+</g>
+<g fill="currentColor" font-size="13" text-anchor="middle">
+<text x="95" y="110" font-weight="600">Tablette</text><text x="95" y="130">app Kotlin + clé privée</text>
+<text x="450" y="100" font-weight="600">Intégration PadControl</text><text x="450" y="120">appairage, droits, profils</text><text x="450" y="140">panneau latéral (admin)</text>
+<text x="715" y="110" font-weight="600">Cœur HA</text><text x="715" y="130">états, services</text>
+<text x="262" y="102">WebSocket en TLS</text><text x="262" y="135">états ↓  actions ↑</text>
+<text x="594" y="105">filtre</text>
+<text x="570" y="45">Serveur Home Assistant</text>
+</g>
+</svg>
+<figcaption>La tablette ne connaît que l'intégration. Elle ne peut ni lister les entités ni appeler un service librement.</figcaption>
+</figure>
+<ul>
+<li><b>Côté HA</b> : un composant Python (installable via HACS) avec son propre point d'entrée WebSocket, son authentification, son stockage et un panneau latéral réservé aux administrateurs.</li>
+<li><b>Côté tablette</b> : une application Kotlin qui dessine une description de dashboard reçue du serveur et la garde en cache.</li>
+<li><b>Protocole</b> : la tablette envoie « action <i>toggle</i> sur le widget 12 », jamais « appelle tel service sur telle entité ». Le serveur traduit et vérifie. C'est le cœur de ta sécurité.</li>
+<li><b>Économie</b> : seuls les changements des entités affichées sont poussés. Une vieille tablette n'a pas à digérer les milliers d'états de la maison.</li>
+</ul>
+
+<h2>Appairage et sécurité</h2>
+<ol>
+<li>Dans le panneau : « Ajouter une tablette ». Il affiche un QR code (et un code à saisir si la caméra manque) contenant l'adresse, l'empreinte de la clé du serveur et un secret à usage unique valable quelques minutes.</li>
+<li>La tablette génère sa propre paire de clés. La clé privée n'en sort jamais.</li>
+<li>Elle envoie sa clé publique, prouvée avec le secret.</li>
+<li>Le panneau affiche un code de vérification identique sur les deux écrans ; tu confirmes et tu choisis un profil.</li>
+<li>Ensuite, chaque connexion est authentifiée par les clés. « Révoquer » coupe la tablette immédiatement.</li>
+</ol>
+<p><b>Chiffrement retenu</b> (HA en HTTPS avec ta propre PKI, usage à la maison, Android 11 à 15) : TLS, avec le certificat de ton autorité transmis à l'appairage et épinglé dans l'application, sans rien installer dans Android. La tablette s'identifie en signant un défi avec une clé non exportable du Keystore. Le protocole Noise envisagé au départ n'est plus nécessaire.</p>
+<p>Limite à garder en tête : quelqu'un devant la tablette peut faire tout ce que son profil autorise. Pour l'alarme, la serrure ou le portail, prévoir un code PIN <b>vérifié par le serveur</b>, avec blocage après plusieurs essais.</p>
+
+<h2>Profils, tablettes et exposition</h2>
+<div class="tw"><table>
+<tr><th>Objet</th><th>Contient</th><th>Exemple</th></tr>
+<tr><td>Dashboard</td><td>Pages de widgets placés sur une grille</td><td>« Salon », « Entrée »</td></tr>
+<tr><td>Profil</td><td>Dashboards, droits, thème, mise en veille, PIN</td><td>« Enfants », « Invités »</td></tr>
+<tr><td>Tablette</td><td>Un profil, plus d'éventuelles exceptions</td><td>« Tablette cuisine »</td></tr>
+</table></div>
+<p><b>Ma suggestion sur l'exposition :</b> ne pas faire cocher une liste d'entités à part. Ce qui est placé sur un dashboard du profil est exposé, et rien d'autre. Tu gardes en plus une liste d'interdits globale et, par widget, un niveau : <i>lecture</i>, <i>commande</i> ou <i>commande avec PIN</i>. Une seule source de vérité, donc pas d'entité exposée par oubli.</p>
+
+<h2>Maquette : une grille, trois profils</h2>
+<p>Change de profil et touche les tuiles. Données d'exemple.</p>
+<div class="tabs" id="tabs"></div>
+<div class="tablet">
+<div class="bar"><span id="who"></span><span>18:42 · 4 °C dehors</span></div>
+<div class="grid" id="grid" aria-live="polite"></div>
+</div>
+
+<h3>Principes d'interface</h3>
+<ul>
+<li>Grille à cases fixes, sans défilement, une page par pièce ou par usage.</li>
+<li>Catalogue de widgets limité : lumière, volet, thermostat, capteur, scène, météo, alarme, lecteur média, caméra en image rafraîchie.</li>
+<li>Cibles tactiles larges, retour visuel immédiat, puis correction si HA répond autrement.</li>
+<li>Peu d'animations et pas de flou ni de transparence : ce sont eux qui mettent à genoux les vieux processeurs.</li>
+<li>Perte de réseau visible : tuiles grisées et commandes désactivées, jamais un état périmé présenté comme vrai.</li>
+</ul>
+<div class="note"><b>Ce qu'il ne faut pas faire : réimplémenter Lovelace.</b> Les cartes HA et HACS sont du web. Viser leur compatibilité ferait exploser le projet. Ton format à toi, petit et maîtrisé, est un avantage.</div>
+<p>L'éditeur du panneau sera la partie la plus longue. Version 1 : choisir une taille de grille, poser des widgets, les redimensionner, avec un aperçu aux proportions de la tablette choisie.</p>
+
+<h2>La tablette comme appareil Home Assistant</h2>
+<p>Chaque tablette appairée devient un appareil dans HA, avec ses entités. Les capteurs remontent et les commandes descendent par la même connexion chiffrée, sans rien installer de plus.</p>
+<div class="tw"><table>
+<tr><th>Fonction</th><th>Entités</th><th>Condition côté Android</th></tr>
+<tr><td>Batterie, charge, température</td><td>capteurs</td><td>Aucune</td></tr>
+<tr><td>Page affichée, dernière interaction, Wi-Fi, version</td><td>capteurs, sélecteur de page</td><td>Aucune</td></tr>
+<tr><td>Volume média et notifications</td><td>nombres</td><td>Autorisation spéciale pour « Ne pas déranger »</td></tr>
+<tr><td>Luminosité</td><td>nombre, interrupteur auto</td><td>Aucune pour l'écran de l'application, autorisation de modifier les réglages pour la luminosité système</td></tr>
+<tr><td>Éteindre et allumer l'écran</td><td>interrupteur</td><td>Administrateur de l'appareil pour éteindre ; l'application reste active en service</td></tr>
+<tr><td>Redémarrer la tablette</td><td>bouton</td><td>Mode « propriétaire de l'appareil »</td></tr>
+<tr><td>Message, sonnerie, texte lu à voix haute</td><td>notification, actions</td><td>Aucune</td></tr>
+</table></div>
+<p>L'allumage et l'extinction de l'écran sont à essayer tôt sur les trois modèles, car leur comportement varie d'une version d'Android à l'autre.</p>
+<div class="note"><b>Batterie des tablettes murales.</b> Branchées en permanence, elles risquent de gonfler. Avec le niveau de batterie dans HA, une automatisation peut piloter une prise connectée et garder la charge entre 40 et 80 %.</div>
+<p>L'assistant vocal (mot d'activation, comme View Assistant) n'est pas compris ici. Ce serait un chantier à part.</p>
+
+<h2>Kiosque sans application payante</h2>
+<p>Une application native peut être déclarée lanceur et « propriétaire de l'appareil » (une commande adb, sur une tablette réinitialisée ou sans compte). Elle verrouille alors l'écran sur elle-même, démarre avec la tablette et peut se mettre à jour en silence, par exemple depuis un fichier servi par l'intégration.</p>
+
+<h2>Ce qui existe déjà</h2>
+<p>Plusieurs projets récents vont dans ce sens : <a href="https://github.com/paweb88/wallglass">wallglass</a> (natif, Android 8+), <a href="https://community.home-assistant.io/t/ha-panel-a-native-home-assistant-dashboard-for-shelly-wall-displays-x2-x2i-xl/1037274">HA Panel</a> (Android 7+, centré sur les écrans Shelly) et <a href="https://github.com/panel-assistant">Panel Assistant</a>. Je ne les ai pas testés et je n'ai lu que des résumés de recherche. Ils méritent une soirée d'essai : si aucun ne tourne sur tes tablettes ou ne gère les droits comme tu le veux, ton projet a sa place.</p>
+
+<h2>Plan proposé</h2>
+<div class="tw"><table>
+<tr><th>Étape</th><th>Livrable</th><th>On valide</th></tr>
+<tr><td>0. Essai</td><td>Une grille de 24 tuiles animées par des données factices</td><td>Fluidité sur ta plus vieille tablette, choix Views ou Compose</td></tr>
+<tr><td>1. Tranche verticale</td><td>Appairage, une lumière, révocation</td><td>Sécurité et protocole</td></tr>
+<tr><td>2. Panneau</td><td>Éditeur de dashboard et profils</td><td>Ergonomie de configuration</td></tr>
+<tr><td>3. Widgets</td><td>Volets, climat, scènes, météo, alarme avec PIN</td><td>Usage quotidien</td></tr>
+<tr><td>4. Finitions</td><td>Kiosque, veille, mises à jour, caméras</td><td>Autonomie des tablettes</td></tr>
+</table></div>
+
+<h2>Questions pour la suite</h2>
+<ol>
+<li>Quels modèles de tablettes, quelle version d'Android, combien ?</li>
+<li>Accès uniquement à la maison, ou aussi à distance ?</li>
+<li>HA en HTTP local ou en HTTPS ?</li>
+<li>Quels widgets sont indispensables dès le premier jour ? Des caméras, un interphone ?</li>
+<li>Usage personnel, ou publication pour la communauté (HACS) ?</li>
+</ol>
+</main>
+<script>
+const P={
+ "Parents":{who:"Tablette entrée · profil Parents",t:[
+  ["Salon","Lumière",1],["Cuisine","Lumière",0],["Volets salon","Ouverts",1],["21,5 °C","Chauffage",null],
+  ["Alarme","Désarmée · PIN",0],["Portail","Fermé · PIN",0],["Soirée","Scène",0,"wide"]]},
+ "Enfants":{who:"Tablette chambre · profil Enfants",t:[
+  ["Ma lampe","Lumière",1,"wide"],["Guirlande","Lumière",0,"wide"],["Mon volet","Fermé",0],["19,0 °C","Lecture seule",null],["Dodo","Scène",0,"wide"]]},
+ "Invités":{who:"Tablette chambre d'amis · profil Invités",t:[
+  ["Chambre","Lumière",0,"wide"],["Couloir","Lumière",0],["20,0 °C","Lecture seule",null],["Wi-Fi invités","Maison-Invites",null,"wide"]]}
+};
+let cur="Parents";
+const $=id=>document.getElementById(id);
+function draw(){
+ $("who").textContent=P[cur].who;
+ $("tabs").replaceChildren(...Object.keys(P).map(n=>{const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",n===cur);b.onclick=()=>{cur=n;draw()};return b}));
+ $("grid").replaceChildren(...P[cur].t.map(t=>{
+  const [name,sub,on,cls]=t, ro=on===null, pin=sub.includes("PIN");
+  const e=document.createElement(ro||pin?"div":"button");
+  e.className="tile"+(on?" on":"")+(cls?" "+cls:"");
+  const b=document.createElement("b"),s=document.createElement("span");b.textContent=name;s.textContent=sub;e.append(b,s);
+  if(!ro&&!pin)e.onclick=()=>{t[2]=t[2]?0:1;if(sub==="Ouverts"||sub==="Fermé")t[1]=t[2]?"Ouverts":"Fermé";draw()};
+  return e}));
+}
+draw();
+</script>
+</body>
+</html>

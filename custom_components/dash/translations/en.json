@@ -1,0 +1,1 @@
+{"config":{"step":{"user":{"title":"Dash","description":"Adds the Dash panel and the tablet endpoint."}},"abort":{"single_instance_allowed":"Dash is already configured."}}}

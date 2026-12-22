@@ -1,0 +1,21 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+
+# Python
+__pycache__/
+*.pyc
+
+# Éditeurs et système
+.vscode/
+.DS_Store
+Thumbs.db
+
+# APK : à publier en release GitHub, pas dans le dépôt
+dist/*.apk
