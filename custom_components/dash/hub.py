@@ -93,7 +93,8 @@ def iter_templates(profile: dict):
 
 def widget_images(profile: dict) -> set[str]:
     images = {w.get("image") for w in iter_widgets(profile)}
-    images.add(profile.get("style", {}).get("image"))
+    images |= {w.get("card_image") for w in iter_widgets(profile)}
+    images |= {profile.get("style", {}).get("image"), profile.get("style", {}).get("card_image")}
     return {i for i in images if i}
 
 

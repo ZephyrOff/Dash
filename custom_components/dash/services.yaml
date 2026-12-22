@@ -45,3 +45,33 @@ notification:
       default: true
       selector:
         boolean:
+
+open_popup:
+  name: Ouvrir un popup
+  description: Ouvre un popup, désigné par son identifiant (réglé dans le panneau, onglet du popup). Les tablettes dont le profil n'a pas ce popup l'ignorent.
+  fields:
+    device_id:
+      name: Tablettes
+      description: Laisser vide pour toutes les tablettes.
+      selector:
+        device:
+          integration: dash
+          multiple: true
+    popup:
+      name: Identifiant du popup
+      required: true
+      example: lumieres_salon
+      selector:
+        text:
+
+close_popup:
+  name: Fermer le popup
+  description: Referme le popup affiché.
+  fields:
+    device_id:
+      name: Tablettes
+      description: Laisser vide pour toutes les tablettes.
+      selector:
+        device:
+          integration: dash
+          multiple: true

@@ -44,7 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         frontend_url_path=DOMAIN,
         webcomponent_name="dash-panel",
-        module_url=f"{STATIC_URL}/dash-panel.js?v=0.9.0",
+        module_url=f"{STATIC_URL}/dash-panel.js?v=0.9.1",
         sidebar_title="Dash",
         sidebar_icon="mdi:tablet-dashboard",
         require_admin=True,
@@ -58,7 +58,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, DOMAIN)
-    hass.services.async_remove(DOMAIN, services.SERVICE)
+    for service in services.SERVICES:
+        hass.services.async_remove(DOMAIN, service)
     hub: Hub = hass.data.pop(DOMAIN)
     for session in list(hub.sessions.values()):
         await session.async_close()

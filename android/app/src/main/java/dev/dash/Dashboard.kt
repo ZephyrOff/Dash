@@ -302,7 +302,8 @@ class Dashboard(
         }
         box.orientation = LinearLayout.VERTICAL
         box.isClickable = true
-        box.setPadding(context.dp(16), context.dp(16), context.dp(16), context.dp(16))
+        val pad = context.dp(if (activity.resources.displayMetrics.widthPixels < context.dp(420)) 12 else 16)
+        box.setPadding(pad, pad, pad, pad)
         val tone = mapOf("custom" to "bg_color", "halo" to "halo_base")[style.optString("bg")]?.let { style.optString(it) }.orEmpty()
         val fill = alpha(parseColor(tone, 0xFF181224.toInt()), 242)
         val corner = if (position == "full") 0f else context.dp(28).toFloat()
@@ -323,11 +324,13 @@ class Dashboard(
         box.addView(head, MATCH_PARENT, WRAP_CONTENT)
 
         val cols = popup.getJSONArray("cols")
-        val line = context.row().apply { gravity = Gravity.TOP; isBaselineAligned = false }
+        val narrow = activity.resources.displayMetrics.widthPixels < context.dp(600)
+        val line = if (narrow) context.column() else context.row().apply { gravity = Gravity.TOP; isBaselineAligned = false }
         for (c in 0 until cols.length()) {
             val flow = Flow(context)
             cols.getJSONArray(c).objects().forEach { add(flow, it, false) }
-            line.addView(flow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = if (c == 0) 0 else context.dp(14) })
+            line.addView(flow, if (narrow) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = if (c == 0) 0 else context.dp(14) }
+                else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = if (c == 0) 0 else context.dp(14) })
         }
         val scroll = ScrollView(context)
         scroll.isVerticalScrollBarEnabled = false
@@ -364,8 +367,9 @@ class Dashboard(
         val cols = page.getJSONArray("cols")
         val count = cols.length()
         val gap = context.dp(22)
-        val left = if (navMode == "left") context.dp(88) else gap
-        val free = activity.resources.displayMetrics.widthPixels - left - gap - gap * (count - 1)
+        val edge = context.dp(page.optInt("margin", 22))
+        val left = if (navMode == "left") context.dp(88) else edge
+        val free = activity.resources.displayMetrics.widthPixels - left - edge - gap * (count - 1)
         val max = page.optInt("maxWidth", 600)
         val weights = List(count) { page.optJSONArray("widths")?.optDouble(it, 1.0) ?: 1.0 }
         val total = weights.sum()
@@ -375,7 +379,7 @@ class Dashboard(
 
         val line = context.row()
         line.gravity = if (align == "start") Gravity.START else Gravity.CENTER_HORIZONTAL
-        line.setPadding(left, 0, gap, 0)
+        line.setPadding(left, 0, edge, 0)
         for (c in 0 until count) {
             val flow = Flow(context)
             flow.setPadding(0, context.dp(if (navMode == "top") 92 else 20), 0, context.dp(if (navMode == "bottom") 100 else 40))
@@ -450,7 +454,7 @@ class Dashboard(
         val parent = building
         building = widget.getString("id")
         return try {
-            themed(widget) { build(widget, inGroup)?.also { tint(it); decorate(it, widget) } }
+            themed(widget) { build(widget, inGroup)?.also { tint(it); decorate(it, widget); cardImage(it, widget, inGroup) } }
         } finally {
             building = parent
         }
@@ -496,6 +500,22 @@ class Dashboard(
         is IconView -> view
         is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { mainIcon(view.getChildAt(it)) }
         else -> null
+    }
+
+    /** Image de fond d'une carte : celle du widget, sinon celle du thème pour les cartes de premier niveau. */
+    private fun cardImage(view: View, widget: JSONObject, inGroup: Boolean) {
+        if (widget.getString("type") == "banner") return
+        val id = widget.optString("card_image").ifEmpty { if (inGroup) "" else style.optString("card_image") }
+        val base = view.background ?: return
+        if (id.isEmpty()) return
+        val source = if (widget.optString("card_image").isNotEmpty()) widget else style
+        val corner = if (widget.has("radius")) context.dp(widget.optInt("radius")).toFloat() else radius
+        actions.image(id) { bitmap ->
+            val fill = CardImage(bitmap, source.optString("card_image_fit", "cover"), source.optInt("card_image_x", 50) / 100f,
+                source.optInt("card_image_y", 50) / 100f, source.optInt("card_image_zoom", 100) / 100f,
+                source.optInt("card_image_opacity", 100), source.optInt("card_image_shade", 0), corner)
+            view.background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
+        }
     }
 
     /** Couleur imposée et animation de l'icône principale, demandées par une règle. */

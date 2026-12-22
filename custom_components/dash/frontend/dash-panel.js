@@ -1,6 +1,6 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.0";
-import { ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.1";
+import { ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.1";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -176,7 +176,8 @@ class DashPanel extends HTMLElement {
   }
 
   changed() {
-    this.error = "";
+    this.error = this.refusal || "";
+    this.refusal = "";
     this.render();
   }
 
@@ -403,6 +404,7 @@ class DashPanel extends HTMLElement {
     const profiles = this.info.profiles.some((x) => x.id === p.id) ? this.info.profiles : [...this.info.profiles, p];
     return `<section class="card bar">
         <label><span>Profil${users.length ? ` · ${esc(users.join(", "))}` : " · aucune tablette"}</span><select data-nav="profile">${profiles.map((x) => option(x.id, x.id === p.id ? p.name : x.name, p.id)).join("")}</select></label>
+        <label><span>Nom</span><input data-k="profile.name" value="${esc(p.name)}" aria-label="Renommer le profil"></label>
         <button data-act="new-profile">${icon("plus")} Nouveau profil</button>
         <button data-act="dup-profile">Dupliquer</button>
         <button data-act="del-profile" ${this.info.profiles.length > 1 ? "" : "disabled"}>${this.armed === "profile" ? "Confirmer ?" : "Supprimer"}</button>
@@ -419,11 +421,12 @@ class DashPanel extends HTMLElement {
         ${(p.popups || []).map((x) => `<button data-popup="${esc(x.id)}" class="${x.id === this.popupId ? "on" : ""}">${icon(x.icon || "dock-window")} ${esc(x.name)}</button>`).join("")}
         <button data-act="add-popup">+ Popup</button></div>
       <div class="editor">
-        <aside class="card palette" data-scroll="palette"><button class="primary" data-act="picker">+ Ajouter un widget</button>${CATEGORIES.map((c) => `<h3>${c}</h3><div>${Object.entries(TYPES).filter(([, t]) => t.cat === c).map(([k, t]) => `<button data-add="${k}">${icon(t.i)}<span>${t.n}</span></button>`).join("")}</div>`).join("")}</aside>
         <div class="center">
           <div class="bar tools">
+            <button class="primary" data-act="picker">+ Ajouter un widget</button>
             <span class="set">Colonnes ${(this.popup ? [1, 2, 3] : [1, 2, 3, 4, 5, 6]).map((n) => `<button data-cols="${n}" class="${g.cols.length === n ? "on" : ""}">${n}</button>`).join("")}</span>
             ${this.popup ? "" : `<label class="inline">Largeur max <input type="range" data-live="page.maxWidth" min="280" max="1000" step="20" value="${g.maxWidth || 1000}"><output>${g.maxWidth ? `${g.maxWidth} px` : "sans limite"}</output></label>
+            <label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>
             <span class="set">${[["start", "format-horizontal-align-left", "À gauche"], ["center", "format-horizontal-align-center", "Centré"], ["spread", "arrow-expand-horizontal", "Réparti"]].map(([v, i, l]) => `<button data-align="${v}" title="${l}" class="${(g.align || "center") === v ? "on" : ""}">${icon(i)}</button>`).join("")}</span>
             ${g.cols.length > 1 ? `<span class="set">Largeurs ${g.cols.map((_, i) => `<select data-width="${i}" aria-label="Largeur de la colonne ${i + 1}">${WIDTHS.map(([v, l]) => option(v, l, g.widths?.[i] || 1)).join("")}</select>`).join("")}</span>` : ""}
             ${p.pages.length > 1 ? '<button data-act="cols-all">Appliquer à toutes les pages</button>' : ""}`}
@@ -462,9 +465,18 @@ class DashPanel extends HTMLElement {
       ${range("Opacité des cartes", "style.card", style.card ?? 45, 0, 100)}
       ${select("Fond des cartes appliqué", "style.card_side", style.card_side || "all", [["all", "Partout"], ["left", "Côté gauche seulement"], ["right", "Côté droit seulement"]])}
       ${range("Arrondi", "style.radius", style.radius ?? 20, 0, 40)}
+      ${this.imageField("style", "Image de fond des cartes", style.card_image, "card_image")}
+      ${style.card_image ? this.cardImageFields(style) : ""}
       ${range("Taille du contenu", "style.size", style.size || 100, 80, 140, 5)}
       <h3>Couleurs des éléments</h3>
       ${ELEMENTS.map(([key, label]) => this.colorField("style", key, label, style[key])).join("")}`;
+  }
+
+  /** Réglages de l'image de fond des cartes, pour le thème. */
+  cardImageFields(style) {
+    return CARD_IMAGE.slice(1).map(([key, label, kind, extra]) => kind === "select"
+      ? select(label, `style.${key}`, style[key] ?? extra[0][0], extra)
+      : range(label, `style.${key}`, style[key] ?? extra[2], extra[0], extra[1])).join("");
   }
 
   haloFields(style) {
@@ -482,6 +494,7 @@ class DashPanel extends HTMLElement {
     const trigger = popup.trigger || {};
     const yesNo = [[1, "Oui"], [0, "Non"]];
     return `${input("Nom", "popup.name", popup.name)}
+      ${input("Identifiant (pour l'action dash.open_popup)", "popup.id", popup.id)}
       ${this.iconPicker("page", popup.icon)}
       ${select("Position", "popup.position", popup.position || "bottom", [["bottom", "En bas"], ["center", "Au centre"], ["right", "À droite"], ["full", "Plein écran"]])}
       ${select("Fermeture automatique", "popup.timeout", popup.timeout ?? 30, [[0, "Jamais"], [15, "Après 15 s"], [30, "Après 30 s"], [60, "Après 1 min"], [300, "Après 5 min"]])}
@@ -491,7 +504,7 @@ class DashPanel extends HTMLElement {
       ${this.entityInput("Quand cette entité change (facultatif)", "popup.trigger.entity", trigger.entity, [])}
       ${trigger.entity ? input("…et passe à l'état", "popup.trigger.state", trigger.state || "on") + '<p class="muted">Se referme quand l\'entité quitte cet état.</p>' : ""}
       ${select("Allumer l'écran s'il est éteint", "popup.wake", popup.wake === false ? 0 : 1, yesNo)}
-      <p class="muted">Autres déclencheurs : l'action « Ouvrir un popup » d'un widget (onglet Actions), et la liste « Popup » de chaque tablette dans Home Assistant, pour les automatisations.</p>
+      <p class="muted">Autres déclencheurs : l'action « Ouvrir un popup » d'un widget (onglet Actions), la liste « Popup » de chaque tablette, et dans une automatisation l'action dash.open_popup avec cet identifiant.</p>
       <button data-act="del-popup">${this.armed === "popup" ? "Confirmer ?" : "Supprimer le popup"}</button>`;
   }
 
@@ -510,7 +523,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.1");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -706,10 +719,10 @@ class DashPanel extends HTMLElement {
     this.list = null;
   }
 
-  imageField(scope, label, current) {
+  imageField(scope, label, current, key = "image") {
     const url = this.image(current);
     return `<div class="field"><span>${esc(label)}</span>${url ? `<img class="thumb" src="${url}" alt="">` : ""}
-      <input type="file" accept="image/*" data-image="${scope}">${current ? `<button data-noimage="${scope}">Retirer l'image</button>` : ""}</div>`;
+      <input type="file" accept="image/*" data-image="${scope}" data-imgkey="${key}">${current ? `<button data-noimage="${scope}" data-imgkey="${key}">Retirer l'image</button>` : ""}</div>`;
   }
 
   entityList(domains) {
@@ -745,7 +758,7 @@ class DashPanel extends HTMLElement {
       case "entities": return this.entityMany(label, key, w[key] || [], extra);
       case "color": return this.colorField("w", key, label, w[key]);
       case "range": return field(`${label} : ${w[key] ?? extra[2]}`, `<input type="range" data-k="w.${key}" min="${extra[0]}" max="${extra[1]}" value="${w[key] ?? extra[2]}">`);
-      case "image": return this.imageField("w", label, w[key]);
+      case "image": return this.imageField("w", label, w[key], key);
       case "members": return this.memberFields(w, label);
       case "rows": return this.rowsField(w, key, label, extra);
       case "multi": return this.multiField(w, key, label, extra);
@@ -824,7 +837,7 @@ class DashPanel extends HTMLElement {
       const parts = PARTS.filter(([part]) => all.some(([key]) => partOf(key) === part));
       const part = parts.some(([p]) => p === this.stylePart) ? this.stylePart : parts[0]?.[0];
       body = `<div class="parts">${parts.map(([p, l]) => `<button data-part="${p}" class="${p === part ? "on" : ""}">${l}${all.some(([key]) => partOf(key) === p && filled(key)) ? " •" : ""}</button>`).join("")}</div>`
-        + all.filter(([key]) => partOf(key) === part).map(([key, label, kind, extra]) =>
+        + all.filter(([key]) => partOf(key) === part && (!key.startsWith("card_image_") || w.card_image)).map(([key, label, kind, extra]) =>
           this.widgetField(w, [key, label, kind, kind === "range" && key in fallback ? [extra[0], extra[1], fallback[key]] : extra])).join("")
         + (marked.style ? '<button data-act="theme-reset">Reprendre le thème du dashboard</button>' : '<p class="muted">Sans réglage ici, le widget suit le thème du dashboard.</p>');
     } else if (tab === "states") {
@@ -1079,7 +1092,7 @@ class DashPanel extends HTMLElement {
     let value = Number(el.value);
     if (key === "maxWidth" && value >= 1000) value = 0;
     target[key] = value;
-    if (el.nextElementSibling?.tagName === "OUTPUT") el.nextElementSibling.textContent = value ? `${value} px` : "sans limite";
+    if (el.nextElementSibling?.tagName === "OUTPUT") el.nextElementSibling.textContent = value || key !== "maxWidth" ? `${value}${key === "maxWidth" || key === "margin" ? " px" : ""}` : "sans limite";
     this.renderPreview();
   }
 
@@ -1232,7 +1245,7 @@ class DashPanel extends HTMLElement {
     }
     if (noimage) {
       this.snap();
-      delete (noimage === "w" ? this.find(this.sel).w : this.profile.style).image;
+      delete (noimage === "w" ? this.find(this.sel).w : this.profile.style)[el.dataset.imgkey || "image"];
       return this.changed();
     }
     if (!act) return;
@@ -1427,6 +1440,15 @@ class DashPanel extends HTMLElement {
         if (value) trigger[sub] = value;
         else delete trigger[sub];
         if (!trigger.entity) delete popup.trigger;
+      } else if (key === "id") {
+        const wanted = String(value).trim();
+        if (wanted === popup.id) return;
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(wanted)) { this.refusal = "Identifiant : lettres, chiffres, _ et - seulement (40 maximum)."; return; }
+        if ((this.profile.popups || []).some((p) => p.id === wanted)) { this.refusal = "Un autre popup porte déjà cet identifiant."; return; }
+        const old = popup.id;
+        popup.id = wanted;
+        widgetsOf(this.profile).forEach((w) => ALL_GESTURES.forEach(([g]) => { if (w[`${g}_action`]?.popup === old) w[`${g}_action`].popup = wanted; }));
+        this.popupId = wanted;
       } else if (["dim", "wake", "dock"].includes(key)) popup[key] = value === "1";
       else if (key === "timeout") popup.timeout = Number(value);
       else popup[key] = value;
@@ -1485,8 +1507,9 @@ class DashPanel extends HTMLElement {
       const sel = this.sel;
       return this.upload(el.files[0], (id) => {
         this.snap();
-        if (image === "w") this.find(sel).w.image = id;
-        else (this.profile.style ||= {}).image = id;
+        const key = el.dataset.imgkey || "image";
+        if (image === "w") this.find(sel).w[key] = id;
+        else (this.profile.style ||= {})[key] = id;
         this.changed();
       });
     }
@@ -1554,7 +1577,7 @@ code{word-break:break-all}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--disabled-text-color,#999)}.dot.ok{background:var(--success-color,#4caf50)}
 .pages{display:flex;flex-wrap:wrap;gap:4px;align-items:center;--mdc-icon-size:18px}
 main.dash{max-width:none}
-.editor{display:grid;grid-template-columns:180px minmax(0,1fr) 310px;gap:12px;align-items:start}
+.editor{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px;align-items:start}
 .editor aside{display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 210px);overflow:auto}
 .editor aside>*{flex:none}
 .editor .palette{gap:2px}

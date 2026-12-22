@@ -259,14 +259,15 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
         val value = text("", 38).apply { gravity = Gravity.CENTER }
         box.addView(value, MATCH_PARENT, dp(58))
         val stage = FrameLayout(this)
-        box.addView(stage, MATCH_PARENT, dp(320))
+        val dial = minOf(dp(320), resources.displayMetrics.widthPixels - dp(56), resources.displayMetrics.heightPixels * 45 / 100).coerceAtLeast(dp(180))
+        box.addView(stage, MATCH_PARENT, dial)
         val brightness = Slider(this, true, first.rgb)
         val wheel = Wheel(this)
         val temperature = Slider(this, true, 0, intArrayOf(0xFFFF8A1E.toInt(), 0xFFFFF4E8.toInt(), 0xFFC4DAFF.toInt()))
         val info = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        stage.addView(brightness, FrameLayout.LayoutParams(dp(130), MATCH_PARENT, Gravity.CENTER))
-        stage.addView(wheel, FrameLayout.LayoutParams(dp(320), dp(320), Gravity.CENTER))
-        stage.addView(temperature, FrameLayout.LayoutParams(dp(130), MATCH_PARENT, Gravity.CENTER))
+        stage.addView(brightness, FrameLayout.LayoutParams(dial * 130 / 320, MATCH_PARENT, Gravity.CENTER))
+        stage.addView(wheel, FrameLayout.LayoutParams(dial, dial, Gravity.CENTER))
+        stage.addView(temperature, FrameLayout.LayoutParams(dial * 130 / 320, MATCH_PARENT, Gravity.CENTER))
         stage.addView(info, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // dégradé : une pastille par point ; la roue règle le point choisi

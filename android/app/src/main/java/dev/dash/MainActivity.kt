@@ -661,7 +661,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         val shade = FrameLayout(this).apply { setBackgroundColor(0xAA000000.toInt()); setOnClickListener { closeSheet() } }
         val box = column().apply {
             background = round(0xFF121016.toInt(), dp(34).toFloat())
-            setPadding(dp(20), dp(18), dp(20), dp(22))
+            setPadding(dp(if (resources.displayMetrics.widthPixels < dp(420)) 14 else 20), dp(18), dp(if (resources.displayMetrics.widthPixels < dp(420)) 14 else 20), dp(22))
             isClickable = true
         }
         val head = row()
@@ -677,7 +677,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         }
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(box)
-        shade.addView(scroll, FrameLayout.LayoutParams(dp(520), WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        shade.addView(scroll, FrameLayout.LayoutParams(minOf(dp(520), resources.displayMetrics.widthPixels), WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         sheet = shade
         root.addView(shade, root.indexOfChild(notifications), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }

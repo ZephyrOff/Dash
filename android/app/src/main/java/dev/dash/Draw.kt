@@ -153,3 +153,35 @@ class Gradient(private val colors: IntArray, private val radius: Float) : Painte
         canvas.drawRoundRect(box, radius, radius, paint)
     }
 }
+
+/** Image posée sur le fond d'une carte : rognée, adaptée, étirée ou à taille réelle, avec position, zoom et voile. */
+class CardImage(
+    private val image: Bitmap, private val fit: String, private val x: Float, private val y: Float, private val zoom: Float,
+    private val opacity: Int, private val shade: Int, private val radius: Float,
+) : Painted() {
+    override fun draw(canvas: Canvas) {
+        val box = RectF(bounds)
+        if (box.width() < 1f || box.height() < 1f) return
+        canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(box, radius, radius, Path.Direction.CW) })
+        val iw = image.width.toFloat()
+        val ih = image.height.toFloat()
+        var sx = max(box.width() / iw, box.height() / ih)
+        var sy = sx
+        when (fit) {
+            "contain" -> { sx = minOf(box.width() / iw, box.height() / ih); sy = sx }
+            "fill" -> { sx = box.width() / iw; sy = box.height() / ih }
+            "none" -> { sx = 1f; sy = 1f }
+        }
+        sx *= zoom
+        sy *= zoom
+        val left = box.left + (box.width() - iw * sx) * x
+        val top = box.top + (box.height() - ih * sy) * y
+        paint.isFilterBitmap = true
+        paint.alpha = (opacity.coerceIn(0, 100) * 255 / 100)
+        canvas.drawBitmap(image, Matrix().apply { setScale(sx, sy); postTranslate(left, top) }, paint)
+        paint.alpha = 255
+        if (shade > 0) canvas.drawColor((shade.coerceIn(0, 90) * 255 / 100) shl 24)
+        canvas.restore()
+    }
+}

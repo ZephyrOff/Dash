@@ -1,5 +1,5 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled } from "./schema.js?v=0.9.0";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled } from "./schema.js?v=0.9.1";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -463,7 +463,7 @@ function widget(source, ctx) {
   const w = ruled(written, ctx.force?.id === source.id ? ctx.force.index : activeRule(source, ctx.hass.states));
   let inner =
     w.type === "group"
-      ? `<div class="${w.background === false ? "" : "card inbg"}">${w.name ? `<div class="gtitle">${esc(w.name)}</div>` : ""}<div class="flow" data-zone="${esc(w.id)}" style="--gap:${w.gap ?? (w.background === false ? 9 : 4)}px">${(w.items || []).map((x) => widget(x, ctx)).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`
+      ? `<div class="${w.background === false ? "" : "card inbg"}">${w.name ? `<div class="gtitle">${esc(w.name)}</div>` : ""}<div class="flow" data-zone="${esc(w.id)}" style="--gap:${w.gap ?? (w.background === false ? 9 : 4)}px">${(w.items || []).map((x) => widget(x, { ...ctx, nested: true })).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`
       : content(w, ctx);
   if (w.swap) inner = inner.replace(/(<div class="labels"><b>)([^<]*)(<\/b><small[^>]*>)([^<]*)(<\/small>)/g, "$1$4$3$2$5");
   if (w.state_text) inner = inner.replace(/(<div class="labels"><b>[^<]*<\/b>)(<small[^>]*>[^<]*<\/small>)?/, (_, head) => `${head}<small>${esc(w.state_text)}</small>`);
@@ -478,11 +478,19 @@ function widget(source, ctx) {
   if (w.radius !== undefined) look.push(`--rad:${w.radius}px`);
   if (w.border_color) look.push(`--line:1px solid ${w.border_color}`);
   look.push(...elementVars(w));
+  const pic = w.card_image || (ctx.nested ? "" : theme.card_image);
+  const pict = w.card_image ? w : theme;
+  const pictUrl = pic && w.type !== "banner" ? ctx.image(pic) : "";
+  if (pictUrl) {
+    const sizes = { cover: "cover", contain: "contain", fill: "100% 100%", none: "auto" };
+    look.push(`--cimg:url('${pictUrl}')`, `--csize:${sizes[pict.card_image_fit] || "cover"}`, `--cpos:${pict.card_image_x ?? 50}% ${pict.card_image_y ?? 50}%`,
+      `--czoom:${(pict.card_image_zoom ?? 100) / 100}`, `--cop:${(pict.card_image_opacity ?? 100) / 100}`, `--cshade:${(pict.card_image_shade ?? 0) / 100}`);
+  }
   if (w.margin_top) look.push(`margin-top:${w.margin_top}px`);
   if (w.margin_bottom) look.push(`margin-bottom:${w.margin_bottom}px`);
   const own = w.card_color || w.card_opacity !== undefined ? "own" : "";
   const side = w.card_side || theme.card_side;
-  return `<div class="${cls} ${own} ${side === "left" || side === "right" ? `side-${side}` : ""}" data-id="${esc(w.id)}" style="${[width, ...look].join(";")}">${inner}</div>`;
+  return `<div class="${cls} ${pictUrl ? "cimg" : ""} ${own} ${side === "left" || side === "right" ? `side-${side}` : ""}" data-id="${esc(w.id)}" style="${[width, ...look].join(";")}">${inner}</div>`;
 }
 
 export function background(style, image) {
@@ -524,8 +532,9 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
   const tall = height / zoom;
   const count = page.cols.length;
   const max = page.maxWidth ?? 600;
-  const left = mode === "left" ? 88 : 22;
-  const free = inner - left - 22 - 22 * (count - 1);
+  const edge = page.margin ?? 22;
+  const left = mode === "left" ? 88 : edge;
+  const free = inner - left - edge - 22 * (count - 1);
   // largeur propre à chaque colonne, en proportion d'une colonne normale (la largeur max vaut pour celle-ci)
   const weights = page.cols.map((_, i) => page.widths?.[i] || 1);
   const total = weights.reduce((a, b) => a + b, 0);
@@ -546,7 +555,7 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
   return `<div class="screen" style="width:${width}px;height:${height}px">
     <div class="zoom" style="zoom:${zoom};width:${inner}px;height:${tall}px;--card:${rgba(style.card_color || "#0e0816", (style.card ?? 45) / 100)};--rad:${style.radius ?? 20}px;color:${style.text_color || "#fff"};--line:${style.border_color ? `1px solid ${style.border_color}` : "0 none"};${elementVars(style).join(";")}">
     <div class="back" style="background:${background(style, assets.image)}"></div>
-    <div class="cols" style="padding:0 22px 0 ${left}px;justify-content:${align === "start" ? "flex-start" : "center"}">${page.cols
+    <div class="cols" style="padding:0 ${edge}px 0 ${left}px;justify-content:${align === "start" ? "flex-start" : "center"}">${page.cols
       .map((col, c) => `<div class="col" style="width:${unit * weights[c]}px;margin-left:${(c ? 22 : 0) + spread}px"><div class="flow" data-zone="c${c}" style="padding-top:${mode === "top" ? 92 : 20}px;padding-bottom:${mode === "bottom" ? 100 : 40}px">${col.map((w) => widget(w, ctx)).join("")}</div></div>`)
       .join("")}</div>${nav}${popup ? popupHTML(popup, inner, ctx) : ""}</div></div>`;
 }
@@ -557,6 +566,10 @@ export const PREVIEW_CSS = `
 .screen .back{position:absolute;inset:0}
 .screen ha-icon{display:flex}
 .screen .cols{position:absolute;inset:0;display:flex;box-sizing:border-box}
+.screen .it.cimg>.card{position:relative;overflow:hidden;isolation:isolate}
+.screen .it.cimg>.card::before,.screen .it.cimg>.card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.screen .it.cimg>.card::before{background:var(--cimg) var(--cpos)/var(--csize) no-repeat;opacity:var(--cop);transform:scale(var(--czoom));transform-origin:var(--cpos)}
+.screen .it.cimg>.card::after{background:rgba(0,0,0,var(--cshade))}
 .screen .col{flex:none;overflow-y:auto;scrollbar-width:none;outline:1px dashed #ffffff30;outline-offset:-6px;border-radius:14px}
 .screen .col>.flow{min-height:100%;box-sizing:border-box;padding-top:20px}
 .screen .flow{display:flex;flex-wrap:wrap;gap:var(--gap,9px);align-content:flex-start;align-items:flex-start}

@@ -136,11 +136,18 @@ export const TYPES = {
   source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"]] },
 };
 
+// image de fond d'une carte : rognée, adaptée, étirée ou à taille réelle, avec position, zoom, opacité et voile
+export const CARD_IMAGE = [["card_image", "Image de fond de la carte", "image"],
+  ["card_image_fit", "Ajustement", "select", [["cover", "Remplir (rogner)"], ["contain", "Adapter (entière)"], ["fill", "Étirer"], ["none", "Taille réelle"]]],
+  ["card_image_zoom", "Zoom (%)", "range", [25, 400, 100]], ["card_image_x", "Position horizontale (%)", "range", [0, 100, 50]],
+  ["card_image_y", "Position verticale (%)", "range", [0, 100, 50]], ["card_image_opacity", "Opacité de l'image (%)", "range", [0, 100, 100]],
+  ["card_image_shade", "Assombrir l'image (%)", "range", [0, 90, 0]]];
+
 // apparence propre à un widget : remplace le thème du dashboard
 export const APPEARANCE = [["card_color", "Couleur de fond", "color"], ["card_opacity", "Opacité du fond (%)", "range", [0, 100, 45]],
   ["card_side", "Fond appliqué", "select", [["all", "Partout"], ["left", "Côté gauche seulement"], ["right", "Côté droit seulement"]]],
   ["text_color", "Couleur du texte", "color"], ["radius", "Arrondi", "range", [0, 40, 20]], ["border_color", "Bordure", "color"],
-  ["margin_top", "Marge au-dessus", "range", [0, 80, 0]], ["margin_bottom", "Marge en dessous", "range", [0, 80, 0]]];
+  ["margin_top", "Marge au-dessus", "range", [0, 80, 0]], ["margin_bottom", "Marge en dessous", "range", [0, 80, 0]], ...CARD_IMAGE];
 
 // widgets dont les textes acceptent un modèle Jinja ({{ … }}), calculé par Home Assistant
 export const TEMPLATE_TYPES = ["toggle", "pill", "notif", "title"];

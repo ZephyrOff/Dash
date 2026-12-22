@@ -12,9 +12,9 @@ L'intégration ajoute un panneau pour appairer les tablettes, composer leurs das
 
 ## Installer l'application
 
-APK d'essai : `dist/dash-0.9.0-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
+APK d'essai : `dist/dash-0.9.1-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
 
-    adb install -r dist/dash-0.9.0-debug.apk
+    adb install -r dist/dash-0.9.1-debug.apk
 
 Pour recompiler : `cd android && ./gradlew assembleDebug`.
 
@@ -54,9 +54,18 @@ Puis composer le dashboard dans l'onglet **Dashboards** et « Enregistrer et env
 
 Chaque tablette est un appareil avec : batterie, charge, page affichée, écran, luminosité, volumes, mise en veille, message, annonce vocale, sonnerie et rechargement.
 
-## Version 0.9.0
+## Version 0.9.1
 
-Demande l'application Dash 0.9.0 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+Demande l'application Dash 0.9.1 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+
+### Nouveau en 0.9.1
+
+- **Affichage vertical sur téléphone** : les feuilles (lumière, code PIN…) et la roue de couleur s'adaptent à la largeur de l'écran, les popups à plusieurs colonnes les empilent sur un écran étroit.
+- **Marge de page** réglable (0 à 60 px, 22 par défaut) dans la barre de la page, utile sur téléphone en une colonne.
+- **Image de fond des cartes** (onglet Style > Carte, et thème du dashboard) : remplir, adapter, étirer ou taille réelle, avec zoom, position, opacité et assombrissement.
+- **Identifiant de popup** modifiable (les actions qui l'utilisent suivent), et nouvelles actions Home Assistant `dash.open_popup` et `dash.close_popup`.
+- **Profils** : champ de renommage dans la barre du haut.
+- La colonne de widgets à gauche du panneau est supprimée : tout passe par « + Ajouter un widget ».
 
 ### Nouveau en 0.9.0
 
