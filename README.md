@@ -12,9 +12,9 @@ L'intégration ajoute un panneau pour appairer les tablettes, composer leurs das
 
 ## Installer l'application
 
-APK d'essai : `dist/dash-0.9.3-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
+APK d'essai : `dist/dash-0.9.4-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
 
-    adb install -r dist/dash-0.9.3-debug.apk
+    adb install -r dist/dash-0.9.4-debug.apk
 
 Pour recompiler : `cd android && ./gradlew assembleDebug`.
 
@@ -54,9 +54,13 @@ Puis composer le dashboard dans l'onglet **Dashboards** et « Enregistrer et env
 
 Chaque tablette est un appareil avec : batterie, charge, page affichée, écran, luminosité, volumes, mise en veille, message, annonce vocale, sonnerie et rechargement.
 
-## Version 0.9.3
+## Version 0.9.4
 
-Demande l'application Dash 0.9.3 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+Demande l'application Dash 0.9.4 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+
+### Nouveau en 0.9.4
+
+- **Correctif** : le texte secondaire d'un bouton en ligne masqué dans le panneau réapparaissait sur la tablette.
 
 ### Nouveau en 0.9.3
 

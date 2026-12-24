@@ -745,7 +745,7 @@ private fun Dashboard.toggle(widget: JSONObject, inGroup: Boolean): View {
         head.sub.text = widget.optString("secondary").ifEmpty {
             when { free -> ""; s.state == "unavailable" -> "Indisponible"; momentary -> "Lancer"; s.on -> "Activé"; else -> "Désactivé" }
         }
-        head.sub.visibility = if (head.sub.text.isEmpty()) View.GONE else View.VISIBLE
+        head.sub.visibility = if (head.sub.text.isEmpty() || widget.optBoolean("hide_secondary")) View.GONE else View.VISIBLE
         val lit = s.on || (free && (widget.has("color") || skin.icon != null))
         paint(head.icon, lit, parseColor(widget.optString("color"), accent))
         box.alpha = if (!free && s.state == "unavailable") .45f else 1f
