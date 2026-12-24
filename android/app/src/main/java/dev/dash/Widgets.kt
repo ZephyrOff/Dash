@@ -149,8 +149,15 @@ private fun Dashboard.head(widget: JSONObject, icon: String): Head {
     // l'icône et le texte portent les gestes ; les commandes à droite restent indépendantes
     gestures(bubble, widget)
     gestures(labels, widget)
+    // alignement du texte dans la place laissée par l'icône : à gauche sauf demande contraire
+    val across = when (widget.optString("text_align")) { "center" -> Gravity.CENTER_HORIZONTAL; "right" -> Gravity.END; else -> Gravity.START }
+    name.gravity = across
+    sub.gravity = across
     // inversés : le texte secondaire passe en gros, le principal en petit
-    return if (widget.optBoolean("swap")) Head(line, bubble, sub, name) else Head(line, bubble, name, sub)
+    val head = if (widget.optBoolean("swap")) Head(line, bubble, sub, name) else Head(line, bubble, name, sub)
+    if (widget.optBoolean("hide_primary")) head.name.visibility = View.GONE
+    if (widget.optBoolean("hide_secondary")) head.sub.visibility = View.GONE
+    return head
 }
 
 private fun Dashboard.label(widget: JSONObject, state: State) =
@@ -352,19 +359,23 @@ private fun Dashboard.room(widget: JSONObject, inGroup: Boolean): View {
 private fun Dashboard.tile(widget: JSONObject, inGroup: Boolean): View {
     val type = widget.getString("type")
     val box = context.column()
-    box.gravity = Gravity.CENTER
+    val across = when (widget.optString("text_align")) { "left" -> Gravity.START; "right" -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }
+    val down = when (widget.optString("text_valign")) { "top" -> Gravity.TOP; "bottom" -> Gravity.BOTTOM; else -> Gravity.CENTER_VERTICAL }
+    box.gravity = across or down
     box.minimumHeight = context.dp(74)
     box.setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
     val entity = widget.optString("entity")
     val icon = if (type == "source") null else Mdi.view(context, widget.optString("icon").ifEmpty { if (type == "app") "apps" else if (type == "toggle") "power" else "home" }, 26)
-    val name = context.text("", 14, bold = true).apply { gravity = Gravity.CENTER }
-    icon?.let { box.addView(it) }
+    val name = context.text("", 14, bold = true).apply { gravity = across }
+    icon?.let { box.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
     box.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (icon != null) topMargin = context.dp(9) })
+    if (widget.optBoolean("hide_primary")) name.visibility = View.GONE
     if (type == "shortcut") icon?.setTextColor(parseColor(widget.optString("color"), Color.WHITE))
     val second = if (type == "toggle" && widget.optString("secondary").isNotEmpty()) {
-        context.text("", 13, parseColor(widget.optString("secondary_color"), SOFT)).apply { gravity = Gravity.CENTER }
+        context.text("", 13, parseColor(widget.optString("secondary_color"), SOFT)).apply { gravity = across }
             .also { box.addView(it, MATCH_PARENT, WRAP_CONTENT) }
     } else null
+    if (widget.optBoolean("hide_secondary")) second?.visibility = View.GONE
     if (type == "toggle" && (widget.has("color") || skin.icon != null)) icon?.apply {
         setTextColor(skin.icon ?: parseColor(widget.optString("color"), accent))
         tag = KEEP

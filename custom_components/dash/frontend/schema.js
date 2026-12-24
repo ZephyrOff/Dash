@@ -11,6 +11,9 @@ const F = {
   color: ["color", "Couleur", "color"],
   members: [["members", "Membres (double appui pour les afficher)", "members"], ["expand", "Flèche pour déplier", "bool", true], ["members_bg", "Fond du volet des membres", "color"]],
   swap: ["swap", "Inverser texte principal et secondaire", "bool", false],
+  // alignement et masquage des textes d'une carte (« auto » : à gauche en ligne, centré en tuile)
+  text: [["text_align", "Alignement du texte", "select", [["auto", "Automatique"], ["left", "À gauche"], ["center", "Au centre"], ["right", "À droite"]]],
+    ["hide_primary", "Masquer le texte principal", "bool", false], ["hide_secondary", "Masquer le texte secondaire", "bool", false]],
   gradient: (when) => [
     ["points", "Points de couleur", "range", [2, 9, 5], when],
     ["device_type", "Type de bande (Zigbee2MQTT)", "select", [["hue", "Philips Hue Gradient"], ["aqara", "Aqara T1"]], when],
@@ -36,7 +39,7 @@ export const TYPES = {
     f: [["style", "Apparence", "select", [["band", "Bandeau"], ["card", "Grande carte avec ampoule"]]], F.image("Photo de la pièce"),
       ["temp_entity", "Température de la pièce", "entity", ["sensor"]], ["light_entity", "Lumière de la pièce", "entity", ["light", "switch"]], ["_page", "Ouvre la page", "page"]],
   },
-  shortcut: { n: "Raccourci", i: "view-grid-plus-outline", cat: "Navigation", name: "Nom", add: { name: "Page", icon: "home", color: "#2196f3", span: 4 }, f: [F.color, ["_page", "Ouvre la page", "page"]] },
+  shortcut: { n: "Raccourci", i: "view-grid-plus-outline", cat: "Navigation", name: "Nom", add: { name: "Page", icon: "home", color: "#2196f3", span: 4 }, f: [F.color, ["_page", "Ouvre la page", "page"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
   pill: {
     n: "Pastille d'état", i: "label-outline", cat: "Informations", name: "Texte fixe (facultatif)", add: { kind: "state", span: 0 }, spans: [[0, "Selon le contenu"], ...SPANS],
     f: [["kind", "Information", "select", [["state", "État d'une entité"], ["presence", "Présence"], ["power", "Puissance totale"], ["open", "Portes et fenêtres"], ["battery", "Batterie la plus faible"]]],
@@ -44,7 +47,7 @@ export const TYPES = {
       ["entities", "Entités suivies", "entities", ["person", "device_tracker", "sensor", "binary_sensor"], (w) => (w.kind || "state") !== "state"], F.color],
   },
   notif: { n: "Notification", i: "bell-outline", cat: "Informations", name: "Message", add: { name: "Poubelle à sortir", icon: "trash-can" }, f: [["badge_entity", "Valeur en étiquette", "entity", ["sensor", "input_number", "input_text"]], ["text", "Étiquette fixe", "template"]] },
-  sensor: { n: "Capteur", i: "thermometer", cat: "Informations", d: ["sensor", "binary_sensor", "input_number", "number"], add: { graph: true, span: 6 }, f: [F.swap, ...F.graph, F.color] },
+  sensor: { n: "Capteur", i: "thermometer", cat: "Informations", d: ["sensor", "binary_sensor", "input_number", "number"], add: { graph: true, span: 6 }, f: [F.swap, ...F.text, ...F.graph, F.color] },
   time: { n: "Heure", i: "clock-digital", cat: "Informations", noName: true, noIcon: true, add: { span: 6 },
     f: [["hour12", "Format 12 heures", "bool", false], ["seconds", "Afficher les secondes", "bool", false], ["text_size", "Taille du texte", "range", [20, 80, 56]],
       ["text_align", "Alignement", "select", [["center", "Au centre"], ["left", "À gauche"], ["right", "À droite"]]]] },
@@ -111,20 +114,20 @@ export const TYPES = {
   clock: { n: "Heure et météo", i: "clock-outline", cat: "Informations", noName: true, noIcon: true, f: [["weather_entity", "Météo", "entity", ["weather"]]] },
   battery: { n: "Batteries", i: "battery-70", cat: "Informations", name: "Titre (facultatif)", noIcon: true, f: [["entities", "Capteurs de batterie", "entities", ["sensor"]]] },
   camera: { n: "Caméra", i: "cctv", cat: "Informations", d: ["camera", "image"], noIcon: true },
-  lightall: { n: "Toutes les lumières", i: "lightbulb-group", cat: "Lumières", add: { name: "Tout" }, f: [F.swap, ["entities", "Lumières commandées", "entities", ["light"]]] },
-  light: { n: "Lumière", i: "lightbulb", cat: "Lumières", d: ["light"], f: [F.swap, ["slider", "Curseur de luminosité", "bool", true], ["gradient", "Bandeau à dégradé (couleurs par segment dans « Plus d'infos »)", "bool", false], ...F.gradient((w) => w.gradient), ...F.members] },
+  lightall: { n: "Toutes les lumières", i: "lightbulb-group", cat: "Lumières", add: { name: "Tout" }, f: [F.swap, ...F.text, ["entities", "Lumières commandées", "entities", ["light"]]] },
+  light: { n: "Lumière", i: "lightbulb", cat: "Lumières", d: ["light"], f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ["gradient", "Bandeau à dégradé (couleurs par segment dans « Plus d'infos »)", "bool", false], ...F.gradient((w) => w.gradient), ...F.members] },
   strip: {
     n: "Bande LED à dégradé", i: "led-strip-variant", cat: "Lumières", d: ["light"], add: { points: 5, device_type: "hue" },
-    f: [F.swap, ["slider", "Curseur de luminosité", "bool", true], ...F.gradient(), ...F.members],
+    f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ...F.gradient(), ...F.members],
   },
   scene: { n: "Scène", i: "palette", cat: "Lumières", d: ["scene", "script"], add: { color: "#4f7a6a", color2: "#d9d3b0", span: 6 }, f: [["color", "Couleur de gauche", "color"], ["color2", "Couleur de droite", "color"]] },
   allscenes: { n: "Toutes les scènes", i: "dots-horizontal", cat: "Lumières", add: { name: "Toutes les scènes", span: 6 }, f: [["entities", "Scènes proposées", "entities", ["scene", "script"]]] },
-  toggle: { n: "Bouton", i: "gesture-tap-button", cat: "Appareils", d: TOGGLES, name: "Texte principal", add: { span: 6 }, f: [["swap", "Inverser texte principal et secondaire", "bool", false, (w) => w.style !== "tile"], ["secondary", "Texte secondaire", "template"], ["secondary_color", "Couleur du texte secondaire", "color"], ["style", "Apparence", "select", [["row", "Ligne"], ["tile", "Tuile"]]], F.color] },
-  cover: { n: "Volet", i: "window-shutter", cat: "Appareils", d: ["cover"], add: { buttons: true, projection: 30 }, f: [F.swap, ["buttons", "Afficher des boutons", "bool", true], ["button_open", "Bouton Ouvrir", "bool", true, (w) => w.buttons !== false],
+  toggle: { n: "Bouton", i: "gesture-tap-button", cat: "Appareils", d: TOGGLES, name: "Texte principal", add: { span: 6 }, f: [["swap", "Inverser texte principal et secondaire", "bool", false, (w) => w.style !== "tile"], ...F.text, ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]], (w) => w.style === "tile"], ["secondary", "Texte secondaire", "template"], ["secondary_color", "Couleur du texte secondaire", "color"], ["style", "Apparence", "select", [["row", "Ligne"], ["tile", "Tuile"]]], F.color] },
+  cover: { n: "Volet", i: "window-shutter", cat: "Appareils", d: ["cover"], add: { buttons: true, projection: 30 }, f: [F.swap, ...F.text, ["buttons", "Afficher des boutons", "bool", true], ["button_open", "Bouton Ouvrir", "bool", true, (w) => w.buttons !== false],
     ["button_stop", "Bouton Stop", "bool", true, (w) => w.buttons !== false], ["button_close", "Bouton Fermer", "bool", true, (w) => w.buttons !== false], ["projection", "Position « Projection » (0 : pas de bouton)", "int", [0, 100]], F.buttons, F.color] },
-  climate: { n: "Radiateur", i: "radiator", cat: "Appareils", d: ["climate"], f: [F.swap, F.buttons, F.color] },
-  fan: { n: "Ventilateur", i: "fan", cat: "Appareils", d: ["fan"], add: { extra: true }, f: [F.swap, ["extra", "Mode et sens de rotation", "bool", false], ["angle_entity", "Angle d'oscillation", "entity", ["input_select", "select", "number"]], F.buttons] },
-  plug: { n: "Prise", i: "power-plug", cat: "Appareils", d: ["switch", "input_boolean"], add: { graph: true }, f: [F.swap, ["power_entity", "Capteur de puissance", "entity", ["sensor"]], ...F.graph, F.color] },
+  climate: { n: "Radiateur", i: "radiator", cat: "Appareils", d: ["climate"], f: [F.swap, ...F.text, F.buttons, F.color] },
+  fan: { n: "Ventilateur", i: "fan", cat: "Appareils", d: ["fan"], add: { extra: true }, f: [F.swap, ...F.text, ["extra", "Mode et sens de rotation", "bool", false], ["angle_entity", "Angle d'oscillation", "entity", ["input_select", "select", "number"]], F.buttons] },
+  plug: { n: "Prise", i: "power-plug", cat: "Appareils", d: ["switch", "input_boolean"], add: { graph: true }, f: [F.swap, ...F.text, ["power_entity", "Capteur de puissance", "entity", ["sensor"]], ...F.graph, F.color] },
   vacuum: {
     n: "Aspirateur", i: "robot-vacuum", cat: "Appareils", d: ["vacuum"],
     f: [["map_entity", "Plan (caméra ou image)", "entity", ["camera", "image"]], ["floor_entity", "Choix de l'étage", "entity", ["select", "input_select"]],
@@ -132,8 +135,8 @@ export const TYPES = {
   },
   media: { n: "Lecteur média", i: "speaker", cat: "Média", d: ["media_player"], add: { art: true }, f: [["art", "Pochette", "bool", true], F.buttons] },
   remote: { n: "Télécommande", i: "remote-tv", cat: "Média", d: ["remote"], noIcon: true, f: [F.buttons] },
-  app: { n: "Application", i: "apps", cat: "Média", d: ["remote", "media_player"], name: "Nom", add: { name: "Application", icon: "apps", span: 3 }, f: [["activity", "Application (ex. com.netflix.ninja)", "text"]] },
-  source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"]] },
+  app: { n: "Application", i: "apps", cat: "Média", d: ["remote", "media_player"], name: "Nom", add: { name: "Application", icon: "apps", span: 3 }, f: [["activity", "Application (ex. com.netflix.ninja)", "text"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
+  source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
 };
 
 // image de fond d'une carte : rognée, adaptée, étirée ou à taille réelle, avec position, zoom, opacité et voile
@@ -167,7 +170,7 @@ export const ELEMENTS = [
 ];
 // réglages d'un type de widget qui vont dans l'onglet Style
 export const STYLE_KEYS = ["color", "color2", "button_size", "shade", "height", "text_size", "text_color", "text_bg", "text_bg_opacity",
-  "text_align", "text_valign", "text_shadow", "secondary_color", "graph_color", "graph_opacity", "graph_style", "members_bg", "gap"];
+  "text_align", "text_valign", "hide_primary", "hide_secondary", "text_shadow", "secondary_color", "graph_color", "graph_opacity", "graph_style", "members_bg", "gap"];
 
 export const CATEGORIES = [...new Set(Object.values(TYPES).map((t) => t.cat))];
 
@@ -222,7 +225,7 @@ export const BACKGROUNDS = {
 export const PARTS = [["card", "Carte"], ["icon", "Icône"], ["text", "Texte"], ["slider", "Curseur"], ["buttons", "Boutons"]];
 export function partOf(key) {
   if (["icon_color", "icon_bg", "color"].includes(key)) return "icon";
-  if (key.startsWith("text_") || key === "secondary_color") return "text";
+  if (key.startsWith("text_") || key.startsWith("hide_") || key === "secondary_color") return "text";
   if (["slider_color", "track_color"].includes(key)) return "slider";
   if (["button_color", "button_text_color", "active_color", "button_size"].includes(key)) return "buttons";
   return "card";

@@ -108,7 +108,9 @@ BASE_WIDGET = {
     vol.Optional("text_color"): COLOR,
     vol.Optional("text_bg"): COLOR,
     vol.Optional("text_bg_opacity"): vol.All(int, vol.Range(min=0, max=100)),
-    vol.Optional("text_align"): vol.In(["left", "center", "right"]),
+    vol.Optional("text_align"): vol.In(["auto", "left", "center", "right"]),
+    vol.Optional("hide_primary"): bool,
+    vol.Optional("hide_secondary"): bool,
     vol.Optional("text_valign"): vol.In(["top", "middle", "bottom"]),
     vol.Optional("text_shadow"): bool,
     vol.Optional("members"): vol.All(

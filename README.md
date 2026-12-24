@@ -12,9 +12,9 @@ L'intégration ajoute un panneau pour appairer les tablettes, composer leurs das
 
 ## Installer l'application
 
-APK d'essai : `dist/dash-0.9.1-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
+APK d'essai : `dist/dash-0.9.3-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
 
-    adb install -r dist/dash-0.9.1-debug.apk
+    adb install -r dist/dash-0.9.3-debug.apk
 
 Pour recompiler : `cd android && ./gradlew assembleDebug`.
 
@@ -54,9 +54,17 @@ Puis composer le dashboard dans l'onglet **Dashboards** et « Enregistrer et env
 
 Chaque tablette est un appareil avec : batterie, charge, page affichée, écran, luminosité, volumes, mise en veille, message, annonce vocale, sonnerie et rechargement.
 
-## Version 0.9.1
+## Version 0.9.3
 
-Demande l'application Dash 0.9.1 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+Demande l'application Dash 0.9.3 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+
+### Nouveau en 0.9.3
+
+- **Défilement plus fluide** : le fond du dashboard est peint une fois en plus petit au lieu de plusieurs dégradés plein écran à chaque image ; les fonds de carte, courbes et images de fond ne recalculent plus leurs tracés à chaque image ; les images et vues de caméra sont décodées hors du fil principal.
+
+### Nouveau en 0.9.2
+
+- **Textes des cartes** : alignement (automatique, à gauche, au centre, à droite) et masquage du texte principal et du texte secondaire, dans Style > Texte. Les boutons en tuile (et raccourcis, applications, sources) ont aussi une position verticale. « Principal » désigne toujours le nom, même quand l'inversion l'affiche en petit.
 
 ### Nouveau en 0.9.1
 

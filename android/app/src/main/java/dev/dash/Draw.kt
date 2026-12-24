@@ -54,19 +54,40 @@ class Backdrop(name: String, private val image: Bitmap? = null, style: org.json.
         }
     }
 
-    override fun draw(canvas: Canvas) {
-        val width = bounds.width().toFloat()
-        val height = bounds.height().toFloat()
+    /** Le fond est peint une fois, en plus petit : à l'écran ce n'est plus qu'une image, pas plusieurs dégradés plein écran à chaque image. */
+    private var baked: Bitmap? = null
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        baked?.recycle()
+        baked = null
+    }
+
+    private fun bake(): Bitmap? {
+        val full = bounds
+        if (full.width() < 2 || full.height() < 2) return null
+        val scale = if (image != null) .5f else .3f
+        val width = (full.width() * scale).toInt().coerceAtLeast(2)
+        val height = (full.height() * scale).toInt().coerceAtLeast(2)
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true; isFilterBitmap = true }
         if (image != null) {
-            drawCover(canvas, image, RectF(0f, 0f, width, height), paint)
+            drawCover(canvas, image, RectF(0f, 0f, width.toFloat(), height.toFloat()), brush)
             canvas.drawColor(0x77000000)
-            return
+            return out
         }
         canvas.drawColor(base)
         spots.forEach { s ->
-            paint.shader = RadialGradient(s.x * width, s.y * height, s.r * width * .7f, s.color, s.color and 0x00FFFFFF, Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, width, height, paint)
+            brush.shader = RadialGradient(s.x * width, s.y * height, s.r * width * .7f, s.color, s.color and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), brush)
         }
+        return out
+    }
+
+    override fun draw(canvas: Canvas) {
+        val picture = baked ?: bake().also { baked = it } ?: return
+        paint.isFilterBitmap = true
+        canvas.drawBitmap(picture, null, bounds, paint)
     }
 }
 
@@ -87,37 +108,36 @@ fun drawCover(canvas: Canvas, image: Bitmap, box: RectF, paint: Paint) {
 /** Fond de carte, avec en option une courbe discrète dans le bas. */
 class CardShape(private val color: Int, private val radius: Float, private val curveColor: Int = 0, private val opacity: Int = 55, private val border: Int = 0, private val side: String = "all") : Painted() {
     var values: List<Float> = emptyList()
-        set(v) { field = v; invalidateSelf() }
+        set(v) { field = v; curve = null; invalidateSelf() }
     /** Courbe lissée : moyennes sur quelques tranches, reliées par des arcs. */
     var smooth = false
+        set(v) { field = v; curve = null }
 
     private fun averaged(count: Int = 14): List<Float> =
         if (!smooth || values.size <= count) values
         else List(count) { values.subList(it * values.size / count, (it + 1) * values.size / count).average().toFloat() }
 
-    override fun draw(canvas: Canvas) {
-        val box = RectF(bounds)
-        paint.style = Paint.Style.FILL
-        paint.color = color
-        // fond limité à un côté : plein sur 35 % puis fondu vers l'autre bord
-        if (side == "left" || side == "right") {
+    private val box = RectF()
+    private val inner = RectF()
+    private val clip = Path()
+    private var fade: Shader? = null
+    private var curve: Path? = null
+    private var area: Path? = null
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        box.set(bounds)
+        clip.rewind()
+        clip.addRoundRect(box, radius, radius, Path.Direction.CW)
+        fade = if (side == "left" || side == "right") {
             val clear = alpha(color, 0)
             val (from, to) = if (side == "left") box.left to box.right else box.right to box.left
-            paint.shader = LinearGradient(from, 0f, to, 0f, intArrayOf(color, color, clear), floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
-        }
-        canvas.drawRoundRect(box, radius, radius, paint)
-        paint.shader = null
-        if (border != 0) {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = (radius / 14).coerceAtLeast(2f)
-            paint.color = border
-            val half = paint.strokeWidth / 2
-            canvas.drawRoundRect(RectF(box.left + half, box.top + half, box.right - half, box.bottom - half), radius, radius, paint)
-            paint.style = Paint.Style.FILL
-        }
-        if (values.size < 2 || curveColor == 0) return
-        canvas.save()
-        canvas.clipPath(Path().apply { addRoundRect(box, radius, radius, Path.Direction.CW) })
+            LinearGradient(from, 0f, to, 0f, intArrayOf(color, color, clear), floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
+        } else null
+        curve = null
+    }
+
+    /** Les tracés de la courbe ne sont recalculés que si les valeurs ou la taille changent. */
+    private fun trace() {
         val shown = averaged()
         val low = shown.min()
         val range = shown.max() - low
@@ -132,13 +152,36 @@ class CardShape(private val color: Int, private val radius: Float, private val c
             else if (i < shown.size - 1) line.quadTo(xs[i], ys[i], (xs[i] + xs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2)
             else line.lineTo(xs[i], ys[i])
         }
-        val area = Path(line).apply { lineTo(box.width(), box.height()); lineTo(0f, box.height()); close() }
+        curve = line
+        area = Path(line).apply { lineTo(box.width(), box.height()); lineTo(0f, box.height()); close() }
+    }
+
+    override fun draw(canvas: Canvas) {
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        // fond limité à un côté : plein sur 35 % puis fondu vers l'autre bord
+        paint.shader = fade
+        canvas.drawRoundRect(box, radius, radius, paint)
+        paint.shader = null
+        if (border != 0) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = (radius / 14).coerceAtLeast(2f)
+            paint.color = border
+            val half = paint.strokeWidth / 2
+            inner.set(box.left + half, box.top + half, box.right - half, box.bottom - half)
+            canvas.drawRoundRect(inner, radius, radius, paint)
+            paint.style = Paint.Style.FILL
+        }
+        if (values.size < 2 || curveColor == 0) return
+        if (curve == null) trace()
+        canvas.save()
+        canvas.clipPath(clip)
         paint.color = alpha(curveColor, opacity * 66 / 100)
-        canvas.drawPath(area, paint)
+        canvas.drawPath(area!!, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = radius.coerceAtLeast(20f) / 14
         paint.color = alpha(curveColor, opacity * 255 / 100)
-        canvas.drawPath(line, paint)
+        canvas.drawPath(curve!!, paint)
         paint.style = Paint.Style.FILL
         canvas.restore()
     }
@@ -146,10 +189,15 @@ class CardShape(private val color: Int, private val radius: Float, private val c
 
 /** Dégradé horizontal en pilule, pour les scènes et les bandes à dégradé. */
 class Gradient(private val colors: IntArray, private val radius: Float) : Painted() {
-    override fun draw(canvas: Canvas) {
-        val box = RectF(bounds)
+    private val box = RectF()
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        box.set(bounds)
         val list = if (colors.size < 2) intArrayOf(colors.firstOrNull() ?: Color.GRAY, colors.firstOrNull() ?: Color.GRAY) else colors
         paint.shader = LinearGradient(box.left, 0f, box.right, 0f, list, null, Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(canvas: Canvas) {
         canvas.drawRoundRect(box, radius, radius, paint)
     }
 }
@@ -159,11 +207,17 @@ class CardImage(
     private val image: Bitmap, private val fit: String, private val x: Float, private val y: Float, private val zoom: Float,
     private val opacity: Int, private val shade: Int, private val radius: Float,
 ) : Painted() {
-    override fun draw(canvas: Canvas) {
-        val box = RectF(bounds)
-        if (box.width() < 1f || box.height() < 1f) return
-        canvas.save()
-        canvas.clipPath(Path().apply { addRoundRect(box, radius, radius, Path.Direction.CW) })
+    private val box = RectF()
+    private val shadePaint = Paint().apply { color = 0 }
+    private var shader: android.graphics.BitmapShader? = null
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        box.set(bounds)
+        shader = null
+    }
+
+    private fun prepare(): android.graphics.BitmapShader? {
+        if (box.width() < 1f || box.height() < 1f) return null
         val iw = image.width.toFloat()
         val ih = image.height.toFloat()
         var sx = max(box.width() / iw, box.height() / ih)
@@ -177,11 +231,24 @@ class CardImage(
         sy *= zoom
         val left = box.left + (box.width() - iw * sx) * x
         val top = box.top + (box.height() - ih * sy) * y
+        val tile = if (android.os.Build.VERSION.SDK_INT >= 31) Shader.TileMode.DECAL else Shader.TileMode.CLAMP
+        return android.graphics.BitmapShader(image, tile, tile).apply {
+            setLocalMatrix(Matrix().apply { setScale(sx, sy); postTranslate(left, top) })
+        }
+    }
+
+    override fun draw(canvas: Canvas) {
+        val brush = shader ?: prepare().also { shader = it } ?: return
+        paint.shader = brush
         paint.isFilterBitmap = true
         paint.alpha = (opacity.coerceIn(0, 100) * 255 / 100)
-        canvas.drawBitmap(image, Matrix().apply { setScale(sx, sy); postTranslate(left, top) }, paint)
+        // le shader ne peint que là où l'image existe : pas de découpe, donc pas de passe supplémentaire
+        canvas.drawRoundRect(box, radius, radius, paint)
+        paint.shader = null
         paint.alpha = 255
-        if (shade > 0) canvas.drawColor((shade.coerceIn(0, 90) * 255 / 100) shl 24)
-        canvas.restore()
+        if (shade > 0) {
+            shadePaint.color = (shade.coerceIn(0, 90) * 255 / 100) shl 24
+            canvas.drawRoundRect(box, radius, radius, shadePaint)
+        }
     }
 }

@@ -1,5 +1,5 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled } from "./schema.js?v=0.9.1";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled } from "./schema.js?v=0.9.3";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -490,7 +490,10 @@ function widget(source, ctx) {
   if (w.margin_bottom) look.push(`margin-bottom:${w.margin_bottom}px`);
   const own = w.card_color || w.card_opacity !== undefined ? "own" : "";
   const side = w.card_side || theme.card_side;
-  return `<div class="${cls} ${pictUrl ? "cimg" : ""} ${own} ${side === "left" || side === "right" ? `side-${side}` : ""}" data-id="${esc(w.id)}" style="${[width, ...look].join(";")}">${inner}</div>`;
+  const textAlign = w.text_align && w.text_align !== "auto" && w.type !== "banner" && !["time", "date", "calendar", "agenda"].includes(w.type) ? `ta-${w.text_align}` : "";
+  // « principal » désigne le texte du nom, même quand l'inversion l'affiche en petit
+  const hide = [w.swap ? (w.hide_secondary ? "hbig" : "") : (w.hide_primary ? "hbig" : ""), w.swap ? (w.hide_primary ? "hsmall" : "") : (w.hide_secondary ? "hsmall" : "")].join(" ");
+  return `<div class="${cls} ${pictUrl ? "cimg" : ""} ${textAlign} ${hide} ${w.text_valign === "top" || w.text_valign === "bottom" ? `tv-${w.text_valign}` : ""} ${own} ${side === "left" || side === "right" ? `side-${side}` : ""}" data-id="${esc(w.id)}" style="${[width, ...look].join(";")}">${inner}</div>`;
 }
 
 export function background(style, image) {
@@ -593,6 +596,10 @@ export const PREVIEW_CSS = `
 .screen .bubble.big{width:58px;height:58px;--mdc-icon-size:32px}
 .screen .labels{flex:1 1 0;min-width:0;margin-left:12px}
 .screen .labels b,.screen .labels small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screen .it.ta-center .labels{text-align:center}.screen .it.ta-right .labels{text-align:right}.screen .it.ta-left .labels{text-align:left}
+.screen .it.ta-left .tile{align-items:flex-start;text-align:left}.screen .it.ta-right .tile{align-items:flex-end;text-align:right}.screen .it.ta-center .tile{align-items:center;text-align:center}
+.screen .it.tv-top .tile{justify-content:flex-start}.screen .it.tv-bottom .tile{justify-content:flex-end}
+.screen .it.hbig .labels b,.screen .it.hbig .tile>b{display:none}.screen .it.hsmall .labels small,.screen .it.hsmall .tile>small{display:none}
 .screen small{font-size:13px;opacity:.8}
 .screen .it.own>.card,.screen .it.own>.pill{background:var(--card)}
 .screen .it.side-left>.card,.screen .it.side-left>.pill{background:linear-gradient(90deg,var(--card) 35%,transparent)}

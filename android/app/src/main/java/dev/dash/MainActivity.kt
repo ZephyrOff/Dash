@@ -506,20 +506,30 @@ class MainActivity : Activity(), Link.Listener, Actions {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
+    private val decoder = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Décode hors du fil principal : une image de caméra toutes les 5 s ne doit pas saccader le défilement. */
+    private fun decodeLater(message: JSONObject, done: (Bitmap) -> Unit) {
+        decoder.execute {
+            val bitmap = runCatching { decode(message) }.getOrNull() ?: return@execute
+            main.post { done(bitmap) }
+        }
+    }
+
     override fun image(id: String, done: (Bitmap) -> Unit) {
         images.get(id)?.let { return done(it) }
         val key = "image:$id"
         val earlier = awaiting[key]
         ask(key, JSONObject().put("type", "image").put("id", id)) { message ->
             earlier?.invoke(message)
-            decode(message)?.let { images.put(id, it); done(it) }
+            decodeLater(message) { images.put(id, it); done(it) }
         }
     }
 
     override fun picture(widget: JSONObject, entity: String, done: (Bitmap) -> Unit) {
         val request = JSONObject().put("type", "picture").put("widget", widget.getString("id"))
         if (widget.has("more")) request.put("more", widget.getString("more"))
-        ask("picture:${widget.getString("id")}:$entity", request) { decode(it)?.let(done) }
+        ask("picture:${widget.getString("id")}:$entity", request) { decodeLater(it, done) }
     }
 
     override fun history(widget: JSONObject, entity: String, done: (List<Float>) -> Unit) {
