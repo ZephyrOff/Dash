@@ -12,9 +12,9 @@ L'intégration ajoute un panneau pour appairer les tablettes, composer leurs das
 
 ## Installer l'application
 
-APK d'essai : `dist/dash-0.9.4-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
+APK d'essai : `dist/dash-0.9.5-debug.apk` (à publier en release GitHub). Copier sur la tablette et l'ouvrir (autoriser les applications inconnues), ou :
 
-    adb install -r dist/dash-0.9.4-debug.apk
+    adb install -r dist/dash-0.9.5-debug.apk
 
 Pour recompiler : `cd android && ./gradlew assembleDebug`.
 
@@ -54,9 +54,13 @@ Puis composer le dashboard dans l'onglet **Dashboards** et « Enregistrer et env
 
 Chaque tablette est un appareil avec : batterie, charge, page affichée, écran, luminosité, volumes, mise en veille, message, annonce vocale, sonnerie et rechargement.
 
-## Version 0.9.4
+## Version 0.9.5
 
-Demande l'application Dash 0.9.4 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
+
+### Nouveau en 0.9.5
+
+- **Images gardées en cache** : sur la tablette (sur disque, 40 Mo au plus, les plus anciennes sont supprimées en premier) et dans le navigateur du panneau. Une image est désignée par l'empreinte de son contenu : tant qu'elle ne change pas, elle n'est plus redemandée au serveur ; une image modifiée reçoit un nouvel identifiant et est donc rechargée.
 
 ### Nouveau en 0.9.4
 

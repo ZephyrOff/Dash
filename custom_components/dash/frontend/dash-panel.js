@@ -1,6 +1,6 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.4";
-import { ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.4";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.5";
+import { ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.5";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -229,12 +229,27 @@ class DashPanel extends HTMLElement {
     if (!id) return "";
     if (this.images[id] === undefined) {
       this.images[id] = "";
-      this.call("image_get", { image_id: id }).then(({ data }) => {
-        this.images[id] = data ? `data:image/jpeg;base64,${data}` : "";
+      this.fetchImage(id).then((url) => {
+        this.images[id] = url;
         this.renderPreview();
       }, () => {});
     }
     return this.images[id];
+  }
+
+  /** Une image est désignée par l'empreinte de son contenu : une fois gardée dans le navigateur, elle n'est plus jamais redemandée. */
+  async fetchImage(id) {
+    const key = `/dash-image/${id}`;
+    let cache = null;
+    try {
+      cache = typeof caches === "undefined" ? null : await caches.open("dash-images");
+      const hit = await cache?.match(key);
+      if (hit) return await hit.text();
+    } catch { cache = null; }
+    const { data } = await this.call("image_get", { image_id: id });
+    const url = data ? `data:image/jpeg;base64,${data}` : "";
+    if (url && cache) { try { await cache.put(key, new Response(url)); } catch { /* quota */ } }
+    return url;
   }
 
   curve(entity, hours) {
@@ -523,7 +538,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.4");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.5");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";

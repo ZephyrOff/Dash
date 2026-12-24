@@ -377,6 +377,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         val previous = dashboard?.pageId
         closeSheet()
         closePopup()
+        loading.clear() // une image demandée avant ce profil n'avait peut-être pas encore le droit d'être servie
         states.clear()
         val incoming = message.getJSONObject("states")
         incoming.keys().forEach { states[it] = incoming.optJSONObject(it) }
@@ -516,13 +517,51 @@ class MainActivity : Activity(), Link.Listener, Actions {
         }
     }
 
+    /**
+     * Images du profil : en mémoire, puis sur le disque de la tablette, puis seulement alors demandées au serveur.
+     * Leur identifiant est l'empreinte de leur contenu : une image modifiée a un nouvel identifiant,
+     * le fichier gardé n'est donc jamais périmé.
+     */
+    private val imageDir by lazy { java.io.File(cacheDir, "images").apply { mkdirs() } }
+    private val loading = HashMap<String, MutableList<(Bitmap) -> Unit>>()
+    private val imageId = Regex("^[0-9a-f]{16}$")
+
+    private fun prune() {
+        val files = imageDir.listFiles()?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= 40L * 1024 * 1024) return
+        for (file in files) {
+            if (total <= 30L * 1024 * 1024) break
+            total -= file.length()
+            file.delete()
+        }
+    }
+
     override fun image(id: String, done: (Bitmap) -> Unit) {
         images.get(id)?.let { return done(it) }
-        val key = "image:$id"
-        val earlier = awaiting[key]
-        ask(key, JSONObject().put("type", "image").put("id", id)) { message ->
-            earlier?.invoke(message)
-            decodeLater(message) { images.put(id, it); done(it) }
+        loading[id]?.let { it.add(done); return }
+        loading[id] = mutableListOf(done)
+        val file = if (imageId.matches(id)) java.io.File(imageDir, "$id.jpg") else null
+        fun finish(bitmap: Bitmap?) {
+            if (bitmap != null) images.put(id, bitmap)
+            val waiting = loading.remove(id) ?: return
+            if (bitmap != null) waiting.forEach { it(bitmap) }
+        }
+        fun fromServer() {
+            ask("image:$id", JSONObject().put("type", "image").put("id", id)) { message ->
+                decoder.execute {
+                    val data = message.optString("data").takeIf { !message.isNull("data") && it.isNotEmpty() }
+                    val bytes = data?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+                    val bitmap = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+                    if (bitmap != null && bytes != null && file != null) runCatching { file.writeBytes(bytes); prune() }
+                    main.post { finish(bitmap) }
+                }
+            }
+        }
+        decoder.execute {
+            val kept = file?.takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
+            if (kept != null) file?.setLastModified(System.currentTimeMillis())
+            main.post { if (kept != null) finish(kept) else fromServer() }
         }
     }
 
