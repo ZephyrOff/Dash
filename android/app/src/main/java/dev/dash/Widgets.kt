@@ -126,6 +126,21 @@ private fun Dashboard.paint(icon: TextView, active: Boolean, color: Int) {
 private fun Dashboard.dressed(button: TextView, shape: Float, idle: Int = 0x22FFFFFF) {
     button.background = round(skin.button ?: idle, shape)
     skin.buttonText?.let { button.setTextColor(it); button.tag = KEEP }
+    val look = buttonLook ?: return
+    val corner = when (look.optString("shape")) { "square" -> context.dp(4).toFloat(); "round" -> context.dp(14).toFloat(); "circle" -> context.dp(99).toFloat(); else -> shape }
+    val tint = look.optString("color").takeIf { it.isNotEmpty() }?.let { parseColor(it, Color.WHITE) }
+    val color = tint ?: Color.WHITE
+    var fill = skin.button ?: idle
+    var line = 0
+    var ink: Int? = null
+    when (look.optString("style", "filled")) {
+        "filled" -> if (tint != null) { fill = tint; ink = 0xFF10131A.toInt() }
+        "tonal" -> { fill = alpha(color, 46); ink = color }
+        "outline" -> { fill = Color.TRANSPARENT; line = context.dp(2); ink = color }
+        "ghost" -> { fill = Color.TRANSPARENT; ink = color }
+    }
+    button.background = round(fill, corner, line, if (line != 0) color else 0)
+    ink?.let { button.setTextColor(it); button.tag = KEEP }
 }
 
 private fun Dashboard.head(widget: JSONObject, icon: String): Head {
@@ -147,6 +162,9 @@ private fun Dashboard.head(widget: JSONObject, icon: String): Head {
     }
     labels.addView(name)
     labels.addView(sub)
+    parts.add("icon" to bubble)
+    parts.add("primary" to name)
+    parts.add("secondary" to sub)
     line.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = context.dp(12) })
     if (widget.optString("perm") == "pin") line.addView(Mdi.view(context, "lock", 14, 0x88FFFFFF.toInt()))
     // l'icône et le texte portent les gestes ; les commandes à droite restent indépendantes
@@ -163,7 +181,7 @@ private fun Dashboard.head(widget: JSONObject, icon: String): Head {
     return head
 }
 
-private fun Dashboard.label(widget: JSONObject, state: State) =
+internal fun Dashboard.label(widget: JSONObject, state: State) =
     widget.optString("name").ifEmpty { state.name.ifEmpty { widget.optString("entity").ifEmpty { "Entité à choisir" } } }
 
 private fun Dashboard.slider(head: Head, color: Int): Slider {
@@ -373,12 +391,15 @@ private fun Dashboard.tile(widget: JSONObject, inGroup: Boolean): View {
     val name = context.text("", 14, bold = true).apply { gravity = across }
     icon?.let { box.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
     box.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (icon != null) topMargin = context.dp(9) })
+    icon?.let { parts.add("icon" to it) }
+    parts.add("primary" to name)
     if (widget.optBoolean("hide_primary")) name.visibility = View.GONE
     if (type == "shortcut") icon?.setTextColor(parseColor(widget.optString("color"), Color.WHITE))
     val second = if (type == "toggle" && widget.optString("secondary").isNotEmpty()) {
         context.text("", 13, parseColor(widget.optString("secondary_color"), SOFT)).apply { gravity = across }
             .also { box.addView(it, MATCH_PARENT, WRAP_CONTENT) }
     } else null
+    second?.let { parts.add("secondary" to it) }
     if (widget.optBoolean("hide_secondary")) second?.visibility = View.GONE
     if (type == "toggle" && (widget.has("color") || skin.icon != null)) icon?.apply {
         setTextColor(skin.icon ?: parseColor(widget.optString("color"), accent))

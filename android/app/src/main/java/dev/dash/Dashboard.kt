@@ -133,6 +133,11 @@ class Dashboard(
         private set
     var skin = Skin().with(style)
         private set
+    /** Éléments (icône, textes) de la carte en construction, pour l'éditeur de carte. */
+    var parts = ArrayList<Pair<String, TextView>>()
+        private set
+    var buttonLook: JSONObject? = null
+        private set
 
     /** Contexte à la « taille du contenu » du profil : tous les dp du dashboard suivent. */
     val context: Context = ContextThemeWrapper(activity, activity.theme).apply {
@@ -267,12 +272,16 @@ class Dashboard(
         // les mises à jour arrivent après la construction : on y rétablit les couleurs du widget
         val colors = skin
         val text = ink
+        val buttons = buttonLook
         val run = {
             val before = skin to ink
             skin = colors; ink = text
+            val kept = buttonLook
+            buttonLook = buttons
             try {
                 update()
             } finally {
+                buttonLook = kept
                 skin = before.first; ink = before.second
             }
         }
@@ -510,11 +519,27 @@ class Dashboard(
 
     private fun draw(widget: JSONObject, inGroup: Boolean): View? {
         val parent = building
+        val outer = parts
+        val buttons = buttonLook
         building = widget.getString("id")
+        parts = ArrayList()
+        val look = widget.optJSONObject("look")
+        buttonLook = look?.optJSONObject("button")
         return try {
-            themed(widget) { build(widget, inGroup)?.also { tint(it); decorate(it, widget); cardImage(it, widget, inGroup) } }
+            themed(widget) {
+                (if (composable(widget)) composed(widget, inGroup) else build(widget, inGroup))?.also {
+                    tint(it); decorate(it, widget); cardImage(it, widget, inGroup)
+                    if (look != null && !composable(widget)) {
+                        val own = parts
+                        // après la carte : ses mises à jour remettent les couleurs d'origine
+                        watch(listOf(widget.optString("entity"))) { applyLook(look, own) }
+                    }
+                }
+            }
         } finally {
             building = parent
+            parts = outer
+            buttonLook = buttons
         }
     }
 

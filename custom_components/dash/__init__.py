@@ -44,7 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         frontend_url_path=DOMAIN,
         webcomponent_name="dash-panel",
-        module_url=f"{STATIC_URL}/dash-panel.js?v=0.9.7",
+        module_url=f"{STATIC_URL}/dash-panel.js?v=0.9.8",
         sidebar_title="Dash",
         sidebar_icon="mdi:tablet-dashboard",
         require_admin=True,

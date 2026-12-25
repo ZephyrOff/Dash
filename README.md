@@ -58,6 +58,13 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.9.8
+
+- **Panneau revu** : pages et popups dans une liste à gauche, réglages de colonnes sous « Mise en page », actions du profil sous « ⋯ Profil », interrupteurs et boutons groupés.
+- **Éditeur de carte** (Style › « Composer la carte… ») : icône, texte principal, texte secondaire et boutons réglés un par un.
+  - Placement libre des éléments pour Bouton, Source, Application, Raccourci, Scène, Capteur et Prise, avec une apparence quand la carte est active.
+- **Source** : le nom de la source n'est plus répété en texte secondaire dans une carte composée.
+
 ## Nouveau en 0.9.7
 
 - **Placement libre** : la page est une grille de 24 cases de large. Chaque carte a sa position et sa taille : on la tire pour la déplacer, on tire sa pastille pour la redimensionner (ou les flèches et Maj + flèches).

@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, resolve } from "./grid.js?v=0.9.7";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT } from "./schema.js?v=0.9.7";
+import { COLS, ROW, resolve } from "./grid.js?v=0.9.8";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.9.8";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -462,6 +462,69 @@ export function visible(w, hass) {
 const VARS = { slider_color: "--slider", track_color: "--track", button_color: "--btn", button_text_color: "--btntext", active_color: "--active", icon_color: "--ico", icon_idle_color: "--icoidle", icon_bg: "--icobg" };
 const elementVars = (source) => Object.entries(VARS).filter(([key]) => source[key]).map(([key, name]) => `${name}:${source[key]}`);
 
+const ANCHOR_X = ["left:14px", "left:50%", "right:14px"];
+const ANCHOR_Y = ["top:12px", "top:50%", "bottom:12px"];
+const anchored = (spec, x, y) => {
+  const ax = spec.x ?? x, ay = spec.y ?? y;
+  return `position:absolute;${ANCHOR_X[ax]};${ANCHOR_Y[ay]};transform:translate(${ax === 1 ? "-50%" : "0px"},${ay === 1 ? "-50%" : "0px"}) translate(${spec.dx || 0}px,${spec.dy || 0}px)`;
+};
+const textCss = (spec = {}, size) => `font-size:${spec.size || size}px;font-weight:${spec.weight || 400};${spec.color ? `color:${spec.color};` : ""}`;
+
+/** Carte composée : icône et textes posés où on veut. */
+function composed(w, ctx) {
+  const look = w.look || {};
+  const state = ctx.hass.states[w.entity];
+  const a = state?.attributes || {};
+  const on = w.type === "source" ? Boolean(w.source) && (a.source ?? state?.state) === w.source : ["on", "open", "playing"].includes(state?.state);
+  const name = w.name || (w.type === "source" ? w.source || "Source" : a.friendly_name || w.entity || (w.type === "app" ? "Application" : ""));
+  const second = w.type === "sensor" ? `${state?.state ?? "—"} ${a.unit_of_measurement || ""}`.trim()
+    : w.type === "source" ? w.secondary || "" : w.secondary || (state ? (on ? "Activé" : "Désactivé") : "");
+  const fallback = { toggle: "power", source: "video-input-hdmi", app: "apps", shortcut: "home", scene: "palette", sensor: "gauge", plug: "power-plug" };
+  const i = look.icon || {};
+  const size = i.size || 40;
+  const color = on ? i.on_color || "#fff" : i.color || "inherit";
+  const halo = { soft: "#ffffff1f", solid: "#00000055" }[i.halo] || "transparent";
+  const box = i.halo && i.halo !== "none" ? Math.round(size * 1.5) : size;
+  const active = look.active || {};
+  const bg = on && (active.bg || w.type === "source") ? `background:${rgba(active.bg || w.color || "#4caf50", (active.bg_opacity ?? 45) / 100)};` : "";
+  const ink = on && active.text ? `color:${active.text};` : "";
+  const bold = on && active.bold ? "font-weight:700;" : "";
+  const line = (part, spec, text, fallbackSize, y) => `<span class="c-${part}" style="${anchored(spec || {}, 1, y)};white-space:nowrap;${textCss(spec, fallbackSize)}${ink}${bold}">${esc(text)}</span>`;
+  return `<div class="card composed" style="${bg}">${i.hide ? "" : `<span class="c-icon" style="${anchored(i, 1, 1)};display:flex;align-items:center;justify-content:center;width:${box}px;height:${box}px;border-radius:50%;background:${halo};color:${color};--mdc-icon-size:${size}px">${icon(w.icon || fallback[w.type])}</span>`}${
+    w.hide_primary ? "" : line("primary", look.primary, name, 15, 2)}${w.hide_secondary || !second ? "" : line("secondary", look.secondary, second, 12, 2)}</div>`;
+}
+
+/** Réglages par élément d'une carte ordinaire, limités à ce widget. */
+function lookCSS(w) {
+  const look = w.look;
+  if (!look) return "";
+  const it = `.screen .it[data-id="${w.id}"]`;
+  const out = [];
+  const i = look.icon || {};
+  const icons = (tail) => [".bubble", ".tile>span"].map((s) => `${it} ${s}${tail}`).join(",");
+  if (i.size) out.push(`${icons("")}{--mdc-icon-size:${i.size}px}`, `${it} .bubble{width:${Math.round(i.size * 1.8)}px;height:${Math.round(i.size * 1.8)}px}`);
+  if (i.color) out.push(`${icons("")}{color:${i.color}!important}`);
+  if (i.halo) out.push(`${it} .bubble{background:${{ none: "transparent", soft: "#ffffff1f", solid: "#00000055" }[i.halo]}!important}`);
+  if (i.hide) out.push(`${icons("")}{display:none}`);
+  for (const [part, tag] of [["primary", "b"], ["secondary", "small"]]) {
+    const t = look[part] || {};
+    const css = [t.size && `font-size:${t.size}px`, t.weight && `font-weight:${t.weight}`, t.color && `color:${t.color}`].filter(Boolean).join(";");
+    if (css) out.push(`${it} .labels ${tag},${it} .tile>${tag}{${css}}`);
+  }
+  const b = look.button || {};
+  if (b.style || b.shape || b.color) {
+    const keys = [".square", ".buttons>span", ".btns>span", ".step", ".dpad>span"].map((s) => `${it} ${s}`).join(",");
+    const tint = b.color || "#ffffff";
+    const paint = {
+      filled: b.color && `background:${tint};color:#10131a`, tonal: `background:${rgba(tint, 0.18)};color:${tint}`,
+      outline: `background:transparent;box-shadow:inset 0 0 0 2px ${tint};color:${tint}`, ghost: `background:transparent;color:${tint}`,
+    }[b.style || "filled"];
+    const shape = b.shape && `border-radius:${{ square: "4px", round: "14px", circle: "99px" }[b.shape]}`;
+    out.push(`${keys}{${[paint, shape].filter(Boolean).join(";")}}`);
+  }
+  return out.length ? `<style>${out.join("")}</style>` : "";
+}
+
 function widget(source, ctx) {
   // les modèles sont remplacés par leur résultat avant le dessin
   const written = TEMPLATE_TYPES.includes(source.type) && ctx.text
@@ -472,7 +535,7 @@ function widget(source, ctx) {
   let inner =
     w.type === "group"
       ? `<div class="${w.background === false ? "" : "card inbg"}">${w.name ? `<div class="gtitle">${esc(w.name)}</div>` : ""}<div class="flow" data-zone="${esc(w.id)}" style="--gap:${w.gap ?? (w.background === false ? 9 : 4)}px">${(w.items || []).map((x) => widget(x, { ...ctx, nested: true })).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`
-      : content(w, ctx);
+      : w.look?.composed && COMPOSABLE.includes(w.type) ? composed(w, ctx) : content(w, ctx) + lookCSS(w);
   if (w.swap) inner = inner.replace(/(<div class="labels"><b>)([^<]*)(<\/b><small[^>]*>)([^<]*)(<\/small>)/g, "$1$4$3$2$5");
   if (w.state_text) inner = inner.replace(/(<div class="labels"><b>[^<]*<\/b>)(<small[^>]*>[^<]*<\/small>)?/, (_, head) => `${head}<small>${esc(w.state_text)}</small>`);
   const span = w.span ?? 12;
@@ -711,6 +774,7 @@ export const PREVIEW_CSS = `
 .screen .fanrow .square{margin-left:0}
 .screen .touchpad{height:calc(190px * var(--k,1));margin:6px auto;max-width:calc(280px * var(--k,1));border-radius:22px;background:var(--btn,#ffffff12);color:var(--btntext,inherit);display:flex;align-items:center;justify-content:center;opacity:.9}
 .screen .keys{flex-wrap:wrap}
+.screen .card.composed{position:relative;min-height:96px;height:100%;padding:0;--mdc-icon-size:40px}
 .screen .touchpad,.screen .dpad{width:100%}
 .screen .fanrow .slider{margin-left:0}
 .screen .grow{flex:1}

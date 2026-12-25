@@ -1,7 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.7";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, resolve, spot } from "./grid.js?v=0.9.7";
-import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.7";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.8";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, resolve, spot } from "./grid.js?v=0.9.8";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.9.8";
+import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.8";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -354,7 +355,7 @@ class DashPanel extends HTMLElement {
         <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>
       </header>
       ${this.error ? `<div class="error">${esc(this.error)}</div>` : ""}
-      <main class="${this.tab}">${body}</main>${this.widgetPicker ? this.pickerView() : ""}`;
+      <main class="${this.tab}">${body}</main>${this.widgetPicker ? this.pickerView() : ""}${this.composer ? this.composerView() : ""}`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
@@ -374,6 +375,8 @@ class DashPanel extends HTMLElement {
       input.autocomplete = "off";
     }
     this._observer.disconnect();
+    this.enhance();
+    this.renderComposer();
     if (this.tab === "dash") {
       this._observer.observe(this.shadowRoot.getElementById("stage"));
       this.renderPreview();
@@ -439,25 +442,30 @@ class DashPanel extends HTMLElement {
     const found = this.sel && this.find(this.sel);
     const users = this.info.devices.filter((d) => d.profile === p.id).map((d) => d.name);
     const profiles = this.info.profiles.some((x) => x.id === p.id) ? this.info.profiles : [...this.info.profiles, p];
-    return `<section class="card bar">
+    return `<section class="topbar">
         <label><span>Profil${users.length ? ` · ${esc(users.join(", "))}` : " · aucune tablette"}</span><select data-nav="profile">${profiles.map((x) => option(x.id, x.id === p.id ? p.name : x.name, p.id)).join("")}</select></label>
+        <details class="pop" data-key="profile"><summary title="Renommer, créer, dupliquer, supprimer">⋯ Profil</summary><div class="popbody column">
         <label><span>Nom</span><input data-k="profile.name" value="${esc(p.name)}" aria-label="Renommer le profil"></label>
         <button data-act="new-profile">${icon("plus")} Nouveau profil</button>
         <button data-act="dup-profile">Dupliquer</button>
         <button data-act="del-profile" ${this.info.profiles.length > 1 ? "" : "disabled"}>${this.armed === "profile" ? "Confirmer ?" : "Supprimer"}</button>
+        </div></details>
         <span class="grow"></span>
         <label><span>Aperçu</span><select data-nav="device">${Object.entries(devices).map(([k, d]) => option(k, d[0], this.device)).join("")}</select></label>
         <label><span>Tablette</span><select data-orientation>${[["landscape", "Horizontale"], ["portrait", "Verticale"]].map(([v, l]) => option(v, l, p.style?.orientation || "landscape")).join("")}</select></label>
+        ${this.dirty ? '<span class="unsent">Modifications non envoyées</span>' : ""}
         <button data-act="undo" ${this.history.length ? "" : "disabled"} title="Annuler la dernière modification">${icon("undo")}</button>
         <button data-act="cancel" ${this.dirty ? "" : "disabled"}>Tout annuler</button>
         <button class="primary" data-act="save" ${this.dirty ? "" : "disabled"}>Enregistrer et envoyer</button>
       </section>
-      <div class="pages">${p.pages.map((x, i) => `<button data-page="${i}" class="${!this.popupId && i === this.pageIndex ? "on" : ""}">${icon(x.icon || "file")} ${esc(x.name)}</button>`).join("")}
+      <div class="editor">
+        <nav class="rail">
+      <div class="pages"><h3>Pages</h3>${p.pages.map((x, i) => `<button data-page="${i}" class="${!this.popupId && i === this.pageIndex ? "on" : ""}">${icon(x.icon || "file")} ${esc(x.name)}</button>`).join("")}
         <button data-act="add-page">+ Page</button>
-        <span class="sep">Popups</span>
+        <h3>Popups</h3>
         ${(p.popups || []).map((x) => `<button data-popup="${esc(x.id)}" class="${x.id === this.popupId ? "on" : ""}">${icon(x.icon || "dock-window")} ${esc(x.name)}</button>`).join("")}
         <button data-act="add-popup">+ Popup</button></div>
-      <div class="editor">
+        </nav>
         <div class="center">
           <div class="bar tools">
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
@@ -465,12 +473,14 @@ class DashPanel extends HTMLElement {
             <label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>
             ${this.format !== "landscape" && g.layout?.[this.format] ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}
             <button data-act="to-cols">Revenir aux colonnes</button>` : `${this.popup ? "" : '<button data-act="to-free">Passer en placement libre</button>'}
+            <details class="pop" data-key="layout"><summary>Mise en page</summary><div class="popbody">
             <span class="set">Colonnes ${(this.popup ? [1, 2, 3] : [1, 2, 3, 4, 5, 6]).map((n) => `<button data-cols="${n}" class="${g.cols.length === n ? "on" : ""}">${n}</button>`).join("")}</span>
             ${this.popup ? "" : `<label class="inline">Largeur max <input type="range" data-live="page.maxWidth" min="280" max="1000" step="20" value="${g.maxWidth || 1000}"><output>${g.maxWidth ? `${g.maxWidth} px` : "sans limite"}</output></label>
             <label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>
             <span class="set">${[["start", "format-horizontal-align-left", "À gauche"], ["center", "format-horizontal-align-center", "Centré"], ["spread", "arrow-expand-horizontal", "Réparti"]].map(([v, i, l]) => `<button data-align="${v}" title="${l}" class="${(g.align || "center") === v ? "on" : ""}">${icon(i)}</button>`).join("")}</span>
             ${g.cols.length > 1 ? `<span class="set">Largeurs ${g.cols.map((_, i) => `<select data-width="${i}" aria-label="Largeur de la colonne ${i + 1}">${WIDTHS.map(([v, l]) => option(v, l, g.widths?.[i] || 1)).join("")}</select>`).join("")}</span>` : ""}
-            ${p.pages.length > 1 ? '<button data-act="cols-all">Appliquer à toutes les pages</button>' : ""}`}`}
+            ${p.pages.length > 1 ? '<button data-act="cols-all">Appliquer à toutes les pages</button>' : ""}`}
+            </div></details>`}
           </div>
           ${p.style?.orientation === "portrait" && !this.popup && g.cols.length > 2 ? '<p class="muted">En vertical, plus de 2 colonnes deviennent étroites sur une tablette.</p>' : ""}
           <div id="stage"><div id="device"></div></div>
@@ -564,7 +574,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.7");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.8");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -869,9 +879,10 @@ class DashPanel extends HTMLElement {
     if (tab === "config") {
       if (type.d) body += this.entityInput(w.type === "toggle" ? "Entité (facultative)" : "Entité", "w.entity", w.entity, type.d);
       if (!type.noName) body += TEMPLATE_TYPES.includes(w.type) ? this.templateField(type.name || "Nom affiché", "name", w.name) : input(type.name || "Nom affiché", "w.name", w.name || "");
-      body += fields.filter(([key]) => !STYLE_KEYS.includes(key)).map((f) => this.widgetField(w, f)).join("");
-      if (!(this.free && !group)) body += select("Largeur", "w.span", w.span ?? 12, type.spans || SPANS);
       if (!type.noIcon) body += this.iconPicker("w", w.icon);
+      if (!(this.free && !group)) body += select("Largeur", "w.span", w.span ?? 12, type.spans || SPANS);
+      const options = fields.filter(([key]) => !STYLE_KEYS.includes(key)).map((f) => this.widgetField(w, f)).join("");
+      body = `<section class="group"><h3>Essentiel</h3>${body}</section>${options ? `<section class="group"><h3>Options</h3>${options}</section>` : ""}`;
     } else if (tab === "actions") {
       body = [...GESTURES, ...(type.noIcon ? [] : ICON_GESTURES)].map((g) => this.actionFields(w, g)).join("")
         + select("Droit sur la tablette", "w.perm", w.perm || "cmd", [["read", "Lecture seule"], ["cmd", "Commande"], ["pin", "Commande avec code PIN"]]);
@@ -881,7 +892,7 @@ class DashPanel extends HTMLElement {
       const all = [...styled, ...look, ...elements.map(([key, label]) => [key, label, "color"])];
       const parts = PARTS.filter(([part]) => all.some(([key]) => partOf(key) === part));
       const part = parts.some(([p]) => p === this.stylePart) ? this.stylePart : parts[0]?.[0];
-      body = `<div class="parts">${parts.map(([p, l]) => `<button data-part="${p}" class="${p === part ? "on" : ""}">${l}${all.some(([key]) => partOf(key) === p && filled(key)) ? " •" : ""}</button>`).join("")}</div>`
+      body = `${hasComposer(w.type) ? '<button class="primary wide" data-act="composer">Composer la carte…</button>' : ""}<div class="parts">${parts.map(([p, l]) => `<button data-part="${p}" class="${p === part ? "on" : ""}">${l}${all.some(([key]) => partOf(key) === p && filled(key)) ? " •" : ""}</button>`).join("")}</div>`
         + all.filter(([key]) => partOf(key) === part && (!key.startsWith("card_image_") || w.card_image) && !(this.free && !group && key.startsWith("margin_"))).map(([key, label, kind, extra, when]) =>
           this.widgetField(w, [key, label, kind, kind === "range" && key in fallback ? [extra[0], extra[1], fallback[key]] : extra, when])).join("")
         + (marked.style ? '<button data-act="theme-reset">Reprendre le thème du dashboard</button>' : '<p class="muted">Sans réglage ici, le widget suit le thème du dashboard.</p>');
@@ -893,13 +904,15 @@ class DashPanel extends HTMLElement {
         + (rule.entity ? select("Condition", "w.visible.invert", rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", "w.visible.state", rule.state || "on") : "");
     }
     const free = this.free && !group;
-    return `<h2>${icon(type.i)} ${type.n}</h2>${group ? '<p class="muted">Dans une carte groupe.</p>' : ""}${free ? this.placeFields(w) : ""}
+    return `<div class="ihead"><span class="ibadge">${icon(w.icon || type.i)}</span><h2>${type.n}</h2>
+        <button data-act="dup" title="Dupliquer">${icon("content-copy")}</button><button data-act="del" title="Retirer">${icon("delete-outline")}</button><button data-act="close" title="Fermer">${icon("close")}</button></div>
+      ${group ? '<p class="muted">Dans une carte groupe.</p>' : ""}${free ? this.placeFields(w) : ""}
       <div class="itabs">${tabs.map(([k, l]) => `<button data-itab="${k}" class="${k === tab ? "on" : ""}">${l}${marked[k] ? "<i></i>" : ""}</button>`).join("")}</div>
       ${body}
       <div class="moves">
       ${free ? "" : `<button data-act="up" title="Monter">${icon("arrow-up")}</button><button data-act="down" title="Descendre">${icon("arrow-down")}</button>`}
       ${group || free ? "" : `<button data-act="left" title="Colonne de gauche">${icon("arrow-left")}</button><button data-act="right" title="Colonne de droite">${icon("arrow-right")}</button>`}
-      <button data-act="dup">Dupliquer</button><button data-act="del">Retirer</button><button data-act="close">Fermer</button></div>`;
+      </div>`;
   }
 
   /* ---------- apparence selon un état ---------- */
@@ -1107,6 +1120,101 @@ class DashPanel extends HTMLElement {
     const [x, y, width, height] = resolve(this.page, this.format).get(w.id);
     const box = (label, i, value, min, max) => `<label><span>${label}</span><input type="number" data-k="pos.${i}" value="${value}" min="${min}" max="${max}"></label>`;
     return `<div class="placebox">${box("Gauche", 0, x, 0, COLS - 1)}${box("Haut", 1, y, 0, 2000)}${box("Largeur", 2, width, 2, COLS)}${box("Hauteur", 3, height, 3, 400)}</div>`;
+  }
+
+  /** Les listes courtes deviennent des boutons ; le <select> caché reste la valeur. */
+  enhance() {
+    for (const list of this.shadowRoot.querySelectorAll(".inspector select[data-k]")) {
+      const choices = [...list.options];
+      const yesNo = choices.length === 2 && choices[0].text === "Oui" && choices[1].text === "Non";
+      if (!yesNo && (choices.length > 4 || choices.reduce((n, o) => n + o.text.length, 0) > 34)) continue;
+      const box = document.createElement("span");
+      if (yesNo) {
+        const on = list.value === choices[0].value;
+        box.innerHTML = `<button type="button" role="switch" aria-checked="${on}" class="switch ${on ? "on" : ""}" data-seg="${esc(choices[on ? 1 : 0].value)}"><i></i></button>`;
+        list.parentElement.classList.add("inline-switch");
+      } else {
+        box.className = "segments";
+        box.innerHTML = choices.map((o) => `<button type="button" class="${o.value === list.value ? "on" : ""}" data-seg="${esc(o.value)}">${esc(o.text)}</button>`).join("");
+      }
+      list.hidden = true;
+      list.after(box);
+    }
+  }
+
+  /* ---------- éditeur de carte ---------- */
+  composerView() {
+    const w = this.find(this.composer)?.w;
+    if (!w) return "";
+    const look = w.look || {};
+    const composed = look.composed && COMPOSABLE.includes(w.type);
+    const parts = [];
+    if (DRESSABLE.includes(w.type)) parts.push(["icon", "Icône"], ["primary", "Texte principal"], ["secondary", "Texte secondaire"]);
+    if (BUTTONED.includes(w.type)) parts.push(["button", "Boutons"]);
+    if (composed) parts.push(["active", "Apparence si actif"]);
+    const part = parts.some(([k]) => k === this.lookPart) ? this.lookPart : parts[0][0];
+    const spec = look[part] || {};
+    const slider = (label, key, min, max, fallback) => `<label><span>${label} : <b>${spec[key] ?? fallback}</b></span><input type="range" data-look="${part}.${key}" min="${min}" max="${max}" value="${spec[key] ?? fallback}"></label>`;
+    const tone = (label, key) => `<div class="colorrow"><span>${label}</span><input type="color" data-look="${part}.${key}" value="${spec[key] || "#ffffff"}" aria-label="${label}" class="${spec[key] ? "" : "unset"}">${spec[key] ? `<button data-lookset="${part}.${key}:" title="Automatique">✕</button>` : ""}</div>`;
+    const choice = (label, key, list, fallback) => `<div class="field"><span>${label}</span><span class="segments">${list.map(([v, l]) => `<button data-lookset="${part}.${key}:${v}" class="${String(spec[key] ?? fallback) === String(v) ? "on" : ""}">${l}</button>`).join("")}</span></div>`;
+    const where = (x, y) => `<div class="field"><span>Position dans la carte</span><div class="anchors">${[0, 1, 2].flatMap((row) => [0, 1, 2].map((col) =>
+      `<button data-anchor="${part}:${col}:${row}" class="${(spec.x ?? x) === col && (spec.y ?? y) === row ? "on" : ""}" aria-label="colonne ${col + 1}, ligne ${row + 1}">•</button>`)).join("")}</div></div>
+      ${slider("Décalage horizontal", "dx", -150, 150, 0)}${slider("Décalage vertical", "dy", -150, 150, 0)}`;
+    const hide = (key, on) => `<label class="inline"><input type="checkbox" data-lookflag="${key}" ${on ? "checked" : ""}> Masquer cet élément</label>`;
+    let fields = "";
+    if (part === "icon") {
+      fields = hide("icon", spec.hide) + slider("Taille", "size", 12, 140, composed ? 40 : 22) + tone(composed ? "Couleur au repos" : "Couleur", "color")
+        + (composed ? tone("Couleur quand actif", "on_color") : "") + choice("Fond rond", "halo", [["none", "Sans"], ["soft", "Discret"], ["solid", "Plein"]], composed ? "none" : "") + (composed ? where(1, 1) : "");
+    } else if (part === "primary" || part === "secondary") {
+      fields = hide(part, part === "primary" ? w.hide_primary : w.hide_secondary) + slider("Taille", "size", 8, 48, part === "primary" ? 15 : 12)
+        + choice("Graisse", "weight", [[400, "Normal"], [500, "Moyen"], [700, "Gras"]], "") + tone("Couleur", "color") + (composed ? where(1, 2) : "");
+    } else if (part === "button") {
+      fields = choice("Style", "style", [["filled", "Plein"], ["tonal", "Teinté"], ["outline", "Contour"], ["ghost", "Nu"]], "filled")
+        + choice("Forme", "shape", [["square", "Carré"], ["round", "Arrondi"], ["circle", "Rond"]], "") + tone("Couleur", "color")
+        + '<p class="muted">La taille des boutons se règle dans Style › Boutons.</p>';
+    } else {
+      fields = tone("Fond", "bg") + slider("Opacité du fond", "bg_opacity", 0, 100, 45) + tone("Texte", "text")
+        + choice("Texte en gras", "bold", [["true", "Oui"], ["false", "Non"]], "false") + '<p class="muted">L’icône active se règle dans « Icône ».</p>';
+    }
+    const same = widgetsOf(this.profile).filter((x) => x.type === w.type && x.id !== w.id).length;
+    return `<div class="modal composer"><div class="dialog">
+      <div class="dhead"><h2>Composer la carte · ${esc(TYPES[w.type].n)}</h2><span class="grow"></span>
+        ${same ? `<button data-act="look-all">Appliquer aux ${same} autres « ${esc(TYPES[w.type].n)} »</button>` : ""}
+        <button data-act="look-reset" ${w.look ? "" : "disabled"}>Réinitialiser</button><button class="primary" data-act="look-close">Terminé</button></div>
+      <div class="cbody">
+        <div class="cparts">${parts.map(([k, l]) => `<button data-lookpart="${k}" class="${k === part ? "on" : ""}">${l}${look[k] ? " •" : ""}</button>`).join("")}
+          ${COMPOSABLE.includes(w.type) ? `<label class="inline free-toggle"><input type="checkbox" data-lookflag="composed" ${composed ? "checked" : ""}> Placer les éléments librement</label>` : ""}</div>
+        <div class="cstage"><div id="cpreview"></div></div>
+        <div class="cfields" data-scroll="composer">${fields}</div>
+      </div></div></div>`;
+  }
+
+  /** La carte seule, à la taille qu'elle a sur la page. */
+  renderComposer() {
+    const host = this.shadowRoot.getElementById("cpreview");
+    const w = host && this.find(this.composer)?.w;
+    if (!w) return;
+    const [, , cw, ch] = (this.free && resolve(this.page, this.format).get(w.id)) || [0, 0, ...defaultSize(w)];
+    const width = Math.round(cw * 51.5), height = ch * ROW;
+    const fake = { style: { ...(this.profile.style || {}), nav: "none", size: 100 }, popups: [], pages: [{ name: "", free: true, margin: 0, cols: [[w]], layout: { landscape: { [w.id]: [0, 0, 24, ch] } } }] };
+    const assets = { format: "landscape", image: (id) => this.image(id), history: (entity, hours) => this.curve(entity, hours), text: (source) => this.renderText(source) };
+    host.innerHTML = screenHTML(fake, 0, this._hass, null, ["", width, height + 60], assets, null);
+  }
+
+  /** Écrit un réglage de l'éditeur de carte ; une valeur vide l'efface. */
+  setLook(path, value) {
+    const w = this.find(this.composer).w;
+    const [part, key] = path.split(".");
+    const look = (w.look ||= {});
+    const spec = (look[part] ||= {});
+    if (value === "") delete spec[key];
+    else spec[key] = value;
+    this.tidyLook(w);
+  }
+
+  tidyLook(w) {
+    for (const [key, value] of Object.entries(w.look || {})) if (typeof value === "object" && !Object.keys(value).length) delete w.look[key];
+    if (w.look && !Object.keys(w.look).length) delete w.look;
   }
 
   renderPreview() {
@@ -1333,6 +1441,14 @@ class DashPanel extends HTMLElement {
       if (this.list?.input !== el) this.openList(el);
       return this.filterList(el.value);
     }
+    if (el.dataset.look !== undefined) {
+      this.snap(el.dataset.look);
+      this.setLook(el.dataset.look, el.type === "range" ? Number(el.value) : el.value);
+      const title = el.type === "range" && el.parentElement.querySelector("b");
+      if (title) title.textContent = el.value;
+      this.renderComposer();
+      return this.renderPreview();
+    }
     if (el.dataset.k && (el.type === "range" || el.type === "color")) {
       // sans reconstruire le panneau : le curseur garde le geste en cours
       this.snap(el.dataset.k);
@@ -1379,6 +1495,26 @@ class DashPanel extends HTMLElement {
       return;
     }
     const el = path.find((n) => n instanceof HTMLButtonElement);
+    if (el?.dataset.seg !== undefined) {
+      const list = el.parentElement.previousElementSibling;
+      list.value = el.dataset.seg;
+      return list.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    }
+    if (el?.dataset.lookpart) { this.lookPart = el.dataset.lookpart; return this.render(); }
+    if (el?.dataset.lookset !== undefined) {
+      const [target, value] = el.dataset.lookset.split(":");
+      this.snap();
+      const key = target.split(".")[1];
+      this.setLook(target, key === "weight" ? Number(value) || "" : key === "bold" ? value === "true" || "" : value);
+      return this.changed();
+    }
+    if (el?.dataset.anchor) {
+      const [part, x, y] = el.dataset.anchor.split(":");
+      this.snap();
+      const w = this.find(this.composer).w;
+      Object.assign(((w.look ||= {})[part] ||= {}), { x: Number(x), y: Number(y), dx: 0, dy: 0 });
+      return this.changed();
+    }
     if (!el) {
       // toucher le fond de l'aperçu revient aux réglages de la page
       if (this.sel && path.some((n) => n.classList?.contains("screen"))) { this.sel = null; this.render(); }
@@ -1624,6 +1760,21 @@ class DashPanel extends HTMLElement {
         this.snap();
         delete this.page.layout[this.format];
         return this.changed();
+      case "composer": this.composer = this.sel; this.lookPart = null; return this.render();
+      case "look-close": this.composer = null; return this.render();
+      case "look-reset":
+        this.snap();
+        delete this.find(this.composer).w.look;
+        return this.changed();
+      case "look-all": {
+        this.snap();
+        const from = this.find(this.composer).w;
+        for (const other of widgetsOf(this.profile).filter((x) => x.type === from.type && x.id !== from.id)) {
+          if (from.look) other.look = clone(from.look);
+          else delete other.look;
+        }
+        return this.changed();
+      }
       case "theme-reset":
         this.snap();
         [...APPEARANCE, ...ELEMENTS].forEach(([key]) => { if (!(found.w.type === "banner" && key === "text_color")) delete found.w[key]; });
@@ -1741,6 +1892,23 @@ class DashPanel extends HTMLElement {
     const el = event.composedPath()[0];
     const { dev, nav, k, push, image, radd, multi } = el.dataset;
     const value = el.value;
+    if (el.dataset.look !== undefined) {
+      this.setLook(el.dataset.look, el.type === "range" ? Number(el.value) : el.value);
+      el.blur();
+      return this.changed();
+    }
+    if (el.dataset.lookflag !== undefined) {
+      this.snap();
+      const w = this.find(this.composer).w;
+      const flag = el.dataset.lookflag;
+      if (flag === "composed") (w.look ||= {}).composed = el.checked || undefined;
+      else if (flag === "icon") ((w.look ||= {}).icon ||= {}).hide = el.checked || undefined;
+      else w[`hide_${flag}`] = el.checked || undefined;
+      w.look = w.look && JSON.parse(JSON.stringify(w.look));
+      if (!w.look) delete w.look; else this.tidyLook(w);
+      el.blur();
+      return this.changed();
+    }
     // cases à cocher d'un choix multiple
     if (multi !== undefined) {
       const w = this.find(this.sel).w;
@@ -1843,7 +2011,7 @@ class DashPanel extends HTMLElement {
 }
 
 const STYLE = `
-:host{display:block;min-height:100vh;background:var(--primary-background-color);color:var(--primary-text-color);font:14px/1.4 var(--paper-font-body1_-_font-family,Roboto,sans-serif)}
+:host{--line:var(--divider-color,#8883);--soft:var(--secondary-background-color,#8881);--accent:var(--primary-color,#03a9f4);display:block;min-height:100vh;background:var(--primary-background-color);color:var(--primary-text-color);font:14px/1.45 var(--paper-font-body1_-_font-family,Roboto,sans-serif)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 16px;background:var(--card-background-color);border-bottom:1px solid var(--divider-color)}
 h1{font-size:20px;margin:0;font-weight:500}h2{font-size:16px;margin:0 0 8px}h3{font-size:12px;margin:8px 0 4px;color:var(--secondary-text-color);font-weight:600}
 nav{display:flex;gap:4px}
@@ -1864,9 +2032,9 @@ code{word-break:break-all}
 .device{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--divider-color)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--disabled-text-color,#999)}.dot.ok{background:var(--success-color,#4caf50)}
 .pages{display:flex;flex-wrap:wrap;gap:4px;align-items:center;--mdc-icon-size:18px}
-main.dash{max-width:none}
-.editor{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px;align-items:start}
-.editor aside{display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 210px);overflow:auto}
+main.dash{max-width:none;padding:0;gap:0}
+.editor{display:grid;grid-template-columns:190px minmax(0,1fr) 340px;align-items:start}
+.editor aside{display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 130px);overflow:auto;border:0;border-left:1px solid var(--line);border-radius:0;padding:16px}
 .editor aside>*{flex:none}
 .editor .palette{gap:2px}
 .palette h3:first-child{margin-top:0}
@@ -1932,7 +2100,57 @@ details>label,.sub{margin-top:8px}
 .drop .opt{padding:6px 10px;cursor:pointer}.drop .opt:hover,.drop .opt.at{background:var(--secondary-background-color,#8883)}
 .drop .opt b{display:block;font-weight:500}.drop .opt small{display:block;font-size:11px;color:var(--secondary-text-color);word-break:break-all}
 .drop p{margin:0;padding:8px 10px;color:var(--secondary-text-color);font-size:12px}
-@media (max-width:1100px){.editor{grid-template-columns:minmax(0,1fr)}.editor aside{max-height:none}.palette>div{grid-template-columns:repeat(auto-fill,minmax(90px,1fr))}}
+header{padding:10px 20px}
+header nav,.segments{display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:var(--soft)}
+header nav button,.segments button{border:0;background:none;border-radius:8px;padding:6px 14px;color:var(--secondary-text-color)}
+header nav button.on,.segments button.on{background:var(--card-background-color);color:var(--primary-text-color);box-shadow:0 1px 3px #0003}
+.segments{display:flex}.segments button{flex:1;padding:5px 6px;font-size:13px}
+button{transition:background .12s,border-color .12s}button:hover:not(:disabled):not(.on):not(.primary){border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:10px 20px;background:var(--card-background-color);border-bottom:1px solid var(--line);--mdc-icon-size:18px}
+.topbar .primary{font-weight:600;padding:8px 18px}
+.unsent{align-self:center;color:var(--warning-color,#ffa600);font-size:13px}
+.unsent::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:currentColor}
+.rail{display:block;align-self:stretch;padding:14px 10px;border-right:1px solid var(--line)}
+.rail .pages{flex-direction:column;align-items:stretch;gap:3px}
+.rail h3{margin:8px 8px 4px;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.rail .pages button{border-color:transparent;background:none;text-align:left;border-radius:10px;padding:9px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail .pages button.on{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:transparent;color:var(--primary-text-color);font-weight:600}
+.rail .pages button[data-act]{color:var(--secondary-text-color);border:1px dashed var(--line)}
+.editor>.center{padding:14px 20px}
+.tools{gap:8px}
+details.pop{position:relative;border:0;padding:0}
+details.pop>summary{list-style:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:var(--card-background-color)}
+details.pop>summary::-webkit-details-marker{display:none}
+details.pop[open]>summary{border-color:var(--accent)}
+.popbody{position:absolute;z-index:12;top:calc(100% + 6px);left:0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:max-content;max-width:min(560px,80vw);padding:14px;border-radius:14px;background:var(--card-background-color);border:1px solid var(--line);box-shadow:0 12px 32px #0005}
+.popbody.column{flex-direction:column;align-items:stretch;width:230px}
+.ihead{display:flex;align-items:center;gap:8px;--mdc-icon-size:18px}.ihead h2{flex:1;margin:0;font-size:16px}
+.ihead button{padding:6px 8px;border-color:transparent;background:var(--soft)}
+.ibadge{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent);--mdc-icon-size:20px}
+.group{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--soft)}
+.group h3{margin:0;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.inline-switch{flex-direction:row!important;justify-content:space-between;align-items:center;gap:10px}
+.inline-switch>span:first-child{font-size:13px!important;color:var(--primary-text-color)!important}
+.switch{display:inline-flex;width:40px;height:22px;padding:2px;border:0;border-radius:12px;background:var(--disabled-text-color,#888);flex:none}
+.switch i{width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch.on{background:var(--accent);border:0}.switch.on i{transform:translateX(18px)}
+select[hidden]{display:none}
+.wide{width:100%}
+label.inline{flex-direction:row;align-items:center;gap:8px}
+.composer .dialog{width:min(1180px,96vw);height:min(760px,92vh)}
+.composer h2{margin:0;font-size:17px;align-self:center}
+.cbody{flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:14px}
+.cparts{display:flex;flex-direction:column;gap:4px}.cparts>button{text-align:left;border-color:transparent;background:none;padding:10px}
+.cparts>button.on{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--primary-text-color)}
+.free-toggle{margin-top:14px;font-size:13px}
+.cstage{display:flex;align-items:center;justify-content:center;overflow:auto;border-radius:16px;background:#101014}
+#cpreview .screen{border-radius:16px}
+.cfields{display:flex;flex-direction:column;gap:14px;overflow:auto;padding-right:4px}.cfields p{margin:0}
+.anchors{display:grid;grid-template-columns:repeat(3,46px);gap:4px}.anchors button{padding:4px 0}
+input[type=color].unset{opacity:.35}
+@media (max-width:1250px){.editor{grid-template-columns:minmax(0,1fr) 320px}.rail{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}.rail .pages{flex-direction:row;flex-wrap:wrap;align-items:center}}
+@media (max-width:900px){.editor{grid-template-columns:minmax(0,1fr)}.editor aside{max-height:none;border-left:0}.cbody{grid-template-columns:minmax(0,1fr);overflow:auto}}
 `;
 
 customElements.define("dash-panel", DashPanel);

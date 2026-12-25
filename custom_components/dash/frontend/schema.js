@@ -302,3 +302,12 @@ export function ruled(w, index) {
   }
   return out;
 }
+
+/* ---------- éditeur de carte ---------- */
+// cartes faites seulement d'une icône et de textes : leurs éléments se placent librement
+export const COMPOSABLE = ["toggle", "source", "app", "shortcut", "scene", "sensor", "plug"];
+// cartes à icône et textes, dont on règle taille, couleur et graisse
+export const DRESSABLE = [...COMPOSABLE, "light", "strip", "lightall", "cover", "climate", "fan", "room"];
+// cartes à boutons
+export const BUTTONED = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote"];
+export const hasComposer = (type) => DRESSABLE.includes(type) || BUTTONED.includes(type);

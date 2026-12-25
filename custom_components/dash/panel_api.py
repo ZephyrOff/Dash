@@ -72,6 +72,26 @@ ROW = vol.Schema(
     }
 )
 
+# éditeur de carte : chaque élément réglé à part
+def _int(low: int, high: int):
+    return vol.All(int, vol.Range(min=low, max=high))
+
+
+_PLACED = {vol.Optional("x"): _int(0, 2), vol.Optional("y"): _int(0, 2), vol.Optional("dx"): _int(-300, 300), vol.Optional("dy"): _int(-300, 300)}
+_LOOK_TEXT = {vol.Optional("size"): _int(8, 64), vol.Optional("weight"): vol.In([400, 500, 700]), vol.Optional("color"): COLOR, **_PLACED}
+LOOK = vol.Schema(
+    {
+        vol.Optional("composed"): bool,
+        vol.Optional("icon"): {vol.Optional("size"): _int(12, 200), vol.Optional("color"): COLOR, vol.Optional("on_color"): COLOR,
+                               vol.Optional("halo"): vol.In(["none", "soft", "solid"]), vol.Optional("hide"): bool, **_PLACED},
+        vol.Optional("primary"): _LOOK_TEXT,
+        vol.Optional("secondary"): _LOOK_TEXT,
+        vol.Optional("button"): {vol.Optional("style"): vol.In(["filled", "tonal", "outline", "ghost"]),
+                                 vol.Optional("shape"): vol.In(["square", "round", "circle"]), vol.Optional("color"): COLOR},
+        vol.Optional("active"): {vol.Optional("bg"): COLOR, vol.Optional("bg_opacity"): _int(0, 100), vol.Optional("text"): COLOR, vol.Optional("bold"): bool},
+    }
+)
+
 BASE_WIDGET = {
     vol.Required("id"): ID,
     vol.Required("type"): vol.In(list(WIDGET_DOMAINS)),
@@ -175,6 +195,7 @@ BASE_WIDGET = {
     vol.Optional("bar_style"): vol.In(["chips", "switch", "tabs"]),
     vol.Optional("arming"): vol.In(["all", "home_away", "away", "none"]),
     vol.Optional("source"): TEXT,
+    vol.Optional("look"): LOOK,
     vol.Optional("media_mode"): vol.In(["full", "volume"]),
     vol.Optional("mute_button"): bool,
     vol.Optional("remote_nav"): vol.In(["arrows", "pad", "none"]),
