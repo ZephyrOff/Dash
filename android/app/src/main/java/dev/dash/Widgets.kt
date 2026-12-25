@@ -1,5 +1,7 @@
 package dev.dash
 
+import kotlin.math.abs
+import android.view.MotionEvent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -114,8 +116,9 @@ private fun Dashboard.bubble(icon: String, size: Int = 22) = Mdi.view(context, i
 
 private fun Dashboard.paint(icon: TextView, active: Boolean, color: Int) {
     val own = skin.icon
-    icon.setTextColor(if (active) own ?: color else (icon.tag as? Int ?: ink))
-    if (active && own != null) icon.tag = KEEP
+    val idle = skin.iconIdle
+    icon.setTextColor(if (active) own ?: color else (idle ?: icon.tag as? Int ?: ink))
+    if (if (active) own != null else idle != null) icon.tag = KEEP
     icon.background = round(skin.iconBg ?: if (active) alpha(color, 66) else 0x14FFFFFF, context.dp(99).toFloat())
 }
 
@@ -365,7 +368,7 @@ private fun Dashboard.tile(widget: JSONObject, inGroup: Boolean): View {
     box.minimumHeight = context.dp(74)
     box.setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
     val entity = widget.optString("entity")
-    val icon = if (type == "source") null else Mdi.view(context, widget.optString("icon").ifEmpty { if (type == "app") "apps" else if (type == "toggle") "power" else "home" }, 26)
+    val icon = if (type == "source" && widget.optString("icon").isEmpty()) null else Mdi.view(context, widget.optString("icon").ifEmpty { if (type == "app") "apps" else if (type == "toggle") "power" else "home" }, 26)
     val name = context.text("", 14, bold = true).apply { gravity = across }
     icon?.let { box.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
     box.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (icon != null) topMargin = context.dp(9) })
@@ -392,6 +395,11 @@ private fun Dashboard.tile(widget: JSONObject, inGroup: Boolean): View {
             "toggle" -> s.on
             else -> false
         }
+        if (icon != null && type != "toggle") {
+            val chosen = if (active) skin.icon else skin.iconIdle
+            if (chosen != null) { icon.setTextColor(chosen); icon.tag = KEEP }
+        }
+        if (type == "toggle" && !active) skin.iconIdle?.let { icon?.setTextColor(it); icon?.tag = KEEP }
         name.text = widget.optString("name").ifEmpty {
             when (type) { "toggle" -> if (entity.isEmpty()) "" else label(widget, s); "source" -> widget.optString("source", "Source"); "app" -> "Application"; else -> "" }
         }
@@ -989,7 +997,8 @@ private fun Dashboard.media(widget: JSONObject, inGroup: Boolean): View {
     val entity = widget.optString("entity")
     var art: ImageView? = null
     var note: TextView? = null
-    if (widget.optBoolean("art", true)) {
+    val compact = widget.optString("media_mode") == "volume"
+    if (!compact && widget.optBoolean("art", true)) {
         val holder = Ratio(context, 1f, context.dp(230))
         holder.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF5B3A8A.toInt(), 0xFFC2486A.toInt())).apply { cornerRadius = context.dp(18).toFloat() }
         note = Mdi.view(context, "music-note", 80)
@@ -1002,30 +1011,36 @@ private fun Dashboard.media(widget: JSONObject, inGroup: Boolean): View {
     }
     val title = context.text("", 15, bold = true).apply { gravity = Gravity.CENTER }
     val sub = context.text("", 13, SOFT).apply { gravity = Gravity.CENTER }
-    box.addView(title, MATCH_PARENT, WRAP_CONTENT)
-    box.addView(sub, MATCH_PARENT, WRAP_CONTENT)
-    gestures(title, widget)
+    if (!compact) {
+        box.addView(title, MATCH_PARENT, WRAP_CONTENT)
+        box.addView(sub, MATCH_PARENT, WRAP_CONTENT)
+        gestures(title, widget)
+    }
 
     val transport = context.row().apply { gravity = Gravity.CENTER; setPadding(0, context.dp(10), 0, context.dp(10)) }
     transport.addView(square("skip-previous", sized(widget, 32)) { actions.send(widget, "previous") })
     val play = square("play", sized(widget, 52), true) { actions.send(widget, "play_pause") }
     transport.addView(play)
     transport.addView(square("skip-next", sized(widget, 32)) { actions.send(widget, "next") })
-    box.addView(transport)
+    if (!compact) box.addView(transport)
 
-    val line = context.row()
+    val line = context.row().apply { gravity = Gravity.CENTER_VERTICAL }
     val mute = square("volume-high", sized(widget, 32)) { actions.send(widget, "mute") }
-    line.addView(mute, LinearLayout.LayoutParams(context.dp(sized(widget, 32)), context.dp(sized(widget, 32))))
+    if (widget.optBoolean("mute_button", true)) line.addView(mute, LinearLayout.LayoutParams(context.dp(sized(widget, 32)), context.dp(sized(widget, 32))))
     val volume = Slider(context, false, accent)
     volume.fill = skin.slider
     volume.track = skin.track
-    line.addView(volume, LinearLayout.LayoutParams(0, context.dp(sized(widget, 32)), 1f).apply { leftMargin = context.dp(10) })
+    line.addView(volume, LinearLayout.LayoutParams(0, context.dp(sized(widget, 32)), 1f).apply {
+        leftMargin = if (widget.optBoolean("mute_button", true)) context.dp(10) else 0
+        rightMargin = context.dp(10)
+    })
     var sources = emptyList<String>()
     val pick = square("import", sized(widget, 32)) {
         // source suivante de la liste
         if (sources.isNotEmpty()) actions.send(widget, "source", JSONObject().put("source", sources[(sources.indexOf(state(entity).text("source")) + 1) % sources.size]))
     }
-    line.addView(pick)
+    if (!compact) line.addView(pick)
+    else (volume.layoutParams as LinearLayout.LayoutParams).rightMargin = 0
     box.addView(line)
     volume.onCommit = { actions.send(widget, "volume", JSONObject().put("volume", (it * 100).roundToInt())) }
 
@@ -1051,33 +1066,73 @@ private fun Dashboard.media(widget: JSONObject, inGroup: Boolean): View {
     return box
 }
 
+private val REMOTE_KEYS = listOf(
+    "BACK" to "keyboard-backspace", "HOME" to "home", "MENU" to "menu", "SETTINGS" to "cog", "INFO" to "information-outline",
+    "MEDIA_REWIND" to "rewind", "MEDIA_PLAY_PAUSE" to "play-pause", "MEDIA_FAST_FORWARD" to "fast-forward",
+    "MEDIA_PREVIOUS" to "skip-previous", "MEDIA_NEXT" to "skip-next", "VOLUME_DOWN" to "volume-minus", "VOLUME_UP" to "volume-plus",
+    "VOLUME_MUTE" to "volume-mute", "POWER" to "power",
+)
+
 private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
     val box = card(inGroup)
     box.gravity = Gravity.CENTER_HORIZONTAL
+    fun press(command: String) = actions.send(widget, "key", JSONObject().put("command", command))
     fun key(icon: String, command: String, size: Int) = Mdi.view(context, icon, sized(widget, size)).apply {
         dressed(this, context.dp(20).toFloat(), 0x12FFFFFF)
-        setOnClickListener { actions.send(widget, "key", JSONObject().put("command", command)) }
+        setOnClickListener { press(command) }
     }
-    listOf(
-        listOf(null, "chevron-up" to "DPAD_UP", null),
-        listOf("chevron-left" to "DPAD_LEFT", "circle-medium" to "DPAD_CENTER", "chevron-right" to "DPAD_RIGHT"),
-        listOf(null, "chevron-down" to "DPAD_DOWN", null),
-    ).forEach { keys ->
-        val line = context.row()
-        keys.forEach { pair ->
-            val view = pair?.let { key(it.first, it.second, 28) } ?: View(context)
-            line.addView(view, LinearLayout.LayoutParams(context.dp(sized(widget, 64)), context.dp(sized(widget, 60))).apply { setMargins(context.dp(3), context.dp(3), context.dp(3), context.dp(3)) })
+    when (widget.optString("remote_nav", "arrows")) {
+        "arrows" -> listOf(
+            listOf(null, "chevron-up" to "DPAD_UP", null),
+            listOf("chevron-left" to "DPAD_LEFT", "circle-medium" to "DPAD_CENTER", "chevron-right" to "DPAD_RIGHT"),
+            listOf(null, "chevron-down" to "DPAD_DOWN", null),
+        ).forEach { keys ->
+            val line = context.row()
+            keys.forEach { pair ->
+                val view = pair?.let { key(it.first, it.second, 28) } ?: View(context)
+                line.addView(view, LinearLayout.LayoutParams(context.dp(sized(widget, 64)), context.dp(sized(widget, 60))).apply { setMargins(context.dp(3), context.dp(3), context.dp(3), context.dp(3)) })
+            }
+            box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        "pad" -> box.addView(touchpad(::press), LinearLayout.LayoutParams(context.dp(sized(widget, 280)), context.dp(sized(widget, 190))))
     }
-    val bottom = context.row()
-    listOf(
-        "keyboard-backspace" to "BACK", "home" to "HOME", "menu" to "MENU", "cog" to "SETTINGS", "play-pause" to "MEDIA_PLAY_PAUSE",
-    ).forEach { (icon, command) ->
-        bottom.addView(square(icon, sized(widget, 34)) { actions.send(widget, "key", JSONObject().put("command", command)) })
+    val wanted = if (widget.has("remote_keys")) widget.strings("remote_keys") else listOf("BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE")
+    REMOTE_KEYS.filter { it.first in wanted }.chunked(5).forEachIndexed { index, keys ->
+        val line = context.row()
+        keys.forEach { (command, icon) -> line.addView(square(icon, sized(widget, 34)) { press(command) }) }
+        box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(if (index == 0) 8 else 6) })
     }
-    box.addView(bottom, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(8) })
     return box
+}
+
+/** Pavé tactile : un glissement envoie une direction (répétée s'il est long), un simple toucher vaut OK. */
+private fun Dashboard.touchpad(press: (String) -> Unit): View {
+    val pad = Mdi.view(context, "gesture-swipe", 30, SOFT)
+    pad.background = round(skin.button ?: 0x12FFFFFF, context.dp(22).toFloat())
+    val step = context.dp(70)
+    val slop = context.dp(18)
+    var x = 0f
+    var y = 0f
+    var moved = false
+    pad.setOnTouchListener { view, event ->
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                x = event.x; y = event.y; moved = false
+                view.parent.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                val dx = event.x - x
+                val dy = event.y - y
+                // premier pas dès un petit glissement, les suivants tous les `step`
+                if (maxOf(abs(dx), abs(dy)) > (if (moved) step else slop)) {
+                    press(if (abs(dx) > abs(dy)) { if (dx > 0) "DPAD_RIGHT" else "DPAD_LEFT" } else { if (dy > 0) "DPAD_DOWN" else "DPAD_UP" })
+                    x = event.x; y = event.y; moved = true
+                } else if (event.actionMasked == MotionEvent.ACTION_UP && !moved) press("DPAD_CENTER")
+            }
+        }
+        true
+    }
+    return pad
 }
 
 internal fun ViewGroup.addAll(vararg views: View) = views.forEach { addView(it) }

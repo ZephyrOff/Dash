@@ -106,12 +106,13 @@ TEMPLATE_FIELDS = ("name", "secondary", "text")
 # couleurs par élément : sur un widget ou dans le thème du profil
 ELEMENT_COLORS = (
     "slider_color", "track_color", "button_color", "button_text_color",
-    "active_color", "icon_color", "icon_bg",
+    "active_color", "icon_color", "icon_idle_color", "icon_bg",
 )
 
 REMOTE_COMMANDS = (
     "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER",
-    "BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE",
+    "BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE", "INFO", "MEDIA_REWIND", "MEDIA_FAST_FORWARD",
+    "MEDIA_PREVIOUS", "MEDIA_NEXT", "VOLUME_DOWN", "VOLUME_UP", "VOLUME_MUTE", "POWER",
 )
 
 # seuls ces attributs quittent le serveur

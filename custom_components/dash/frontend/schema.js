@@ -24,6 +24,13 @@ const F = {
 };
 
 // n : nom, i : icône, cat : catégorie, d : domaines de l'entité principale (absent : pas d'entité principale)
+// touches de la télécommande : commande envoyée, icône, libellé
+export const REMOTE_KEYS = [["BACK", "keyboard-backspace", "Retour"], ["HOME", "home", "Accueil"], ["MENU", "menu", "Menu"], ["SETTINGS", "cog", "Paramètres"],
+  ["INFO", "information-outline", "Info"], ["MEDIA_REWIND", "rewind", "Recul"], ["MEDIA_PLAY_PAUSE", "play-pause", "Lecture / pause"], ["MEDIA_FAST_FORWARD", "fast-forward", "Avance"],
+  ["MEDIA_PREVIOUS", "skip-previous", "Précédent"], ["MEDIA_NEXT", "skip-next", "Suivant"], ["VOLUME_DOWN", "volume-minus", "Volume −"], ["VOLUME_UP", "volume-plus", "Volume +"],
+  ["VOLUME_MUTE", "volume-mute", "Muet"], ["POWER", "power", "Marche / arrêt"]];
+export const REMOTE_DEFAULT = ["BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE"];
+
 export const TYPES = {
   group: { n: "Carte groupe", i: "card-outline", cat: "Mise en page", name: "Titre (facultatif)", noIcon: true, f: [["background", "Fond de carte", "bool", true], ["gap", "Espacement entre les cartes", "range", [0, 30, 4]]], add: { items: [] } },
   title: { n: "Titre de section", i: "format-title", cat: "Mise en page", name: "Titre", add: { name: "Section", icon: "lightbulb" } },
@@ -133,10 +140,12 @@ export const TYPES = {
     f: [["map_entity", "Plan (caméra ou image)", "entity", ["camera", "image"]], ["floor_entity", "Choix de l'étage", "entity", ["select", "input_select"]],
       ["rooms", "Pièces à cocher (interrupteurs)", "entities", ["input_boolean", "switch"]], ["start_entity", "Script de lancement (facultatif)", "entity", ["script", "button", "input_button"]], F.buttons],
   },
-  media: { n: "Lecteur média", i: "speaker", cat: "Média", d: ["media_player"], add: { art: true }, f: [["art", "Pochette", "bool", true], F.buttons] },
-  remote: { n: "Télécommande", i: "remote-tv", cat: "Média", d: ["remote"], noIcon: true, f: [F.buttons] },
+  media: { n: "Lecteur média", i: "speaker", cat: "Média", d: ["media_player"], add: { art: true }, f: [["media_mode", "Affichage", "select", [["full", "Complet"], ["volume", "Volume seul"]]], ["mute_button", "Bouton muet", "bool", true],
+    ["art", "Pochette", "bool", true, (w) => w.media_mode !== "volume"], F.buttons] },
+  remote: { n: "Télécommande", i: "remote-tv", cat: "Média", d: ["remote"], noIcon: true, f: [["remote_nav", "Navigation", "select", [["arrows", "Croix directionnelle"], ["pad", "Pavé tactile (glisser, toucher pour OK)"], ["none", "Aucune"]]],
+    ["remote_keys", "Boutons affichés", "multi", REMOTE_KEYS.map(([command, , label]) => [command, label])], F.buttons] },
   app: { n: "Application", i: "apps", cat: "Média", d: ["remote", "media_player"], name: "Nom", add: { name: "Application", icon: "apps", span: 3 }, f: [["activity", "Application (ex. com.netflix.ninja)", "text"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
-  source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
+  source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"], F.color, ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
 };
 
 // image de fond d'une carte : rognée, adaptée, étirée ou à taille réelle, avec position, zoom, opacité et voile
@@ -159,13 +168,15 @@ export const TEMPLATE_TYPES = ["toggle", "pill", "notif", "title"];
 const SLIDERS = ["light", "strip", "cover", "fan", "media"];
 const BUTTONS = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote"];
 const BUBBLES = ["light", "strip", "lightall", "sensor", "toggle", "cover", "climate", "fan", "plug", "room", "notif", "scene", "allscenes"];
+const TILES = ["shortcut", "app", "source"];
 export const ELEMENTS = [
   ["slider_color", "Curseur : remplissage", SLIDERS],
   ["track_color", "Curseur : fond", [...SLIDERS, "battery"]],
   ["button_color", "Boutons : fond", BUTTONS],
   ["button_text_color", "Boutons : texte et icônes", BUTTONS],
   ["active_color", "Bouton actif (projection, oscillation, étage…)", ["cover", "fan", "vacuum", "media"]],
-  ["icon_color", "Icône quand l'appareil est actif", BUBBLES],
+  ["icon_color", "Icône quand l'appareil est actif", [...BUBBLES, ...TILES]],
+  ["icon_idle_color", "Icône au repos", [...BUBBLES, ...TILES, "pill"]],
   ["icon_bg", "Fond de l'icône", BUBBLES],
 ];
 // réglages d'un type de widget qui vont dans l'onglet Style
@@ -224,7 +235,7 @@ export const BACKGROUNDS = {
 // onglet Style : un élément à la fois
 export const PARTS = [["card", "Carte"], ["icon", "Icône"], ["text", "Texte"], ["slider", "Curseur"], ["buttons", "Boutons"]];
 export function partOf(key) {
-  if (["icon_color", "icon_bg", "color"].includes(key)) return "icon";
+  if (["icon_color", "icon_idle_color", "icon_bg", "color"].includes(key)) return "icon";
   if (key.startsWith("text_") || key.startsWith("hide_") || key === "secondary_color") return "text";
   if (["slider_color", "track_color"].includes(key)) return "slider";
   if (["button_color", "button_text_color", "active_color", "button_size"].includes(key)) return "buttons";

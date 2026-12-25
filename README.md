@@ -58,6 +58,16 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.9.6
+
+- **Lecteur média** : affichage « Volume seul » (la jauge, avec le bouton muet en option).
+- **Jauges** : plus de trait servant de curseur.
+- **Télécommande** : croix, pavé tactile ou aucune navigation, et touches au choix.
+- **Source** : l'icône s'affiche, la source se choisit dans la liste de l'appareil.
+- **Icônes** : couleur au repos et couleur quand l'appareil est actif, y compris sur les tuiles.
+- **Panneau** : enregistrer ou ajouter un changement ne ramène plus en haut ni à la page 1. Une carte se déplace vers le bas en la déposant sous la moitié de la suivante, et la colonne défile près de ses bords. Les cases à cocher des choix multiples sont enfin prises en compte.
+- **Tablette** : le défilement des colonnes est conservé quand un nouveau dashboard arrive.
+
 ### Nouveau en 0.9.5
 
 - **Images gardées en cache** : sur la tablette (sur disque, 40 Mo au plus, les plus anciennes sont supprimées en premier) et dans le navigateur du panneau. Une image est désignée par l'empreinte de son contenu : tant qu'elle ne change pas, elle n'est plus redemandée au serveur ; une image modifiée reçoit un nouvel identifiant et est donc rechargée.

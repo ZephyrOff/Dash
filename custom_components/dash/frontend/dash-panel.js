@@ -1,6 +1,6 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.5";
-import { ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.5";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.6";
+import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.6";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -220,7 +220,14 @@ class DashPanel extends HTMLElement {
   async saveProfile(profile) {
     await this.resolveIcons(profile);
     await this.attempt(this.call("profile_save", { profile }));
+    const place = profile.id === this.profile?.id ? [this.pageIndex, this.popupId, this.sel] : null;
     this.openProfile(profile);
+    if (place) {
+      [this.pageIndex, this.popupId, this.sel] = place;
+      this.pageIndex = Math.min(this.pageIndex, this.profile.pages.length - 1);
+      if (this.popupId && !this.popup) this.popupId = null;
+      if (this.sel && !this.find(this.sel)) this.sel = null;
+    }
     await this.load();
   }
 
@@ -327,6 +334,10 @@ class DashPanel extends HTMLElement {
       return;
     }
     const scrolls = [...this.shadowRoot.querySelectorAll("[data-scroll]")].map((e) => [e.dataset.scroll, e.scrollTop]);
+    const outer = [];
+    for (let node = this; node; node = node.parentNode || node.host) if (node.scrollTop > 0) outer.push([node, node.scrollTop]);
+    // l'aperçu est vide un instant : sans hauteur réservée, la page raccourcit et remonte
+    const stageHeight = this.shadowRoot.getElementById("stage")?.style.height;
     const open = new Set([...this.shadowRoot.querySelectorAll("details[open]")].map((d) => d.dataset.key));
     const tabs = [["devices", "Tablettes"], ["dash", "Dashboards"], ["settings", "Réglages"]];
     const body = { devices: () => this.devicesView(), dash: () => this.dashView(), settings: () => this.settingsView() }[this.tab]();
@@ -340,6 +351,8 @@ class DashPanel extends HTMLElement {
     menu.hass = this._hass;
     menu.narrow = this._narrow;
     for (const details of this.shadowRoot.querySelectorAll("details")) details.open = open.has(details.dataset.key);
+    const stage = this.shadowRoot.getElementById("stage");
+    if (stage && stageHeight) stage.style.height = stageHeight;
     for (const [key, top] of scrolls) {
       const el = this.shadowRoot.querySelector(`[data-scroll="${key}"]`);
       if (el) el.scrollTop = top;
@@ -357,6 +370,7 @@ class DashPanel extends HTMLElement {
       this._observer.observe(this.shadowRoot.getElementById("stage"));
       this.renderPreview();
     }
+    for (const [node, top] of outer) node.scrollTop = top;
   }
 
   devicesView() {
@@ -538,7 +552,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.5");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.6");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -614,7 +628,7 @@ class DashPanel extends HTMLElement {
   }
 
   multiField(w, key, label, options) {
-    const on = w[key] || [];
+    const on = w[key] || (key === "remote_keys" ? REMOTE_DEFAULT : []);
     return `<div class="field"><span>${esc(label)}</span>${options.map(([v, l]) => `<label class="inline"><input type="checkbox" data-multi="${key}:${v}" ${on.includes(v) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>`;
   }
 
@@ -781,7 +795,11 @@ class DashPanel extends HTMLElement {
       case "source": {
         const attrs = this._hass.states[w.entity]?.attributes;
         const list = attrs?.source_list || attrs?.options || [];
-        return field(label, `<input data-k="w.${key}" list="sources" value="${esc(w[key] || "")}"><datalist id="sources">${list.map((s) => `<option value="${esc(s)}"></option>`).join("")}</datalist>`);
+        const warn = w[key] ? "" : '<p class="muted">Sans source choisie, le bouton ne fait rien.</p>';
+        if (!list.length) return input(label, `w.${key}`, w[key] || "") + warn;
+        const options = [["", "Choisir…"], ...list.map((s) => [s, s])];
+        if (w[key] && !list.includes(w[key])) options.push([w[key], `${w[key]} (absente de l'appareil)`]);
+        return select(label, `w.${key}`, w[key] || "", options) + warn;
       }
       default: return "";
     }
@@ -989,6 +1007,12 @@ class DashPanel extends HTMLElement {
       if (over) { over.classList.add("zone-on"); drag.to = Number(over.dataset.page); }
       return;
     }
+    for (const col of this.shadowRoot.querySelectorAll(".screen .col")) {
+      const r = col.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right) continue;
+      if (event.clientY > r.bottom - 40) col.scrollTop += 24;
+      else if (event.clientY < r.top + 40) col.scrollTop -= 24;
+    }
     let zone = this.shadowRoot.elementFromPoint(event.clientX, event.clientY)?.closest(".screen [data-zone], .screen .col");
     if (zone?.classList.contains("col")) zone = zone.querySelector("[data-zone]");
     const isGroup = ["group", "tabs"].includes(drag.add) || (drag.id && ["group", "tabs"].includes(this.find(drag.id)?.w.type));
@@ -997,16 +1021,20 @@ class DashPanel extends HTMLElement {
     const kids = [...zone.children].filter((e) => e.classList.contains("it") && e.dataset.id !== drag.id);
     let i = kids.findIndex((e) => {
       const r = e.getBoundingClientRect();
+      // carte sur toute la largeur : sa moitié haute la précède ; carte en grille : sa moitié gauche
+      const full = r.width > zone.getBoundingClientRect().width * 0.7;
+      if (full) return event.clientY < r.top + r.height / 2;
       return event.clientY < r.top || (event.clientY < r.bottom && event.clientX < r.left + r.width / 2);
     });
     if (i < 0) i = kids.length;
     zone.classList.add("zone-on");
-    kids[i]?.classList.add("insb");
+    if (kids[i]) kids[i].classList.add("insb");
+    else kids[kids.length - 1]?.classList.add("insa");
     drag.to = { zone: zone.dataset.zone, before: kids[i]?.dataset.id };
   }
 
   clearMarks() {
-    this.shadowRoot.querySelectorAll(".insb,.zone-on").forEach((e) => e.classList.remove("insb", "zone-on"));
+    this.shadowRoot.querySelectorAll(".insb,.insa,.zone-on").forEach((e) => e.classList.remove("insb", "insa", "zone-on"));
   }
 
   onUp() {
@@ -1144,7 +1172,7 @@ class DashPanel extends HTMLElement {
       return;
     }
     if (el.disabled) return;
-    const { lradd, lrdel, lrmove, multi, pcat, tab, page, act, add, cols, align, side, color, drop, noimage, popup, itab, part, palette, rule, rdrop, rmove, rdel } = el.dataset;
+    const { lradd, lrdel, lrmove, pcat, tab, page, act, add, cols, align, side, color, drop, noimage, popup, itab, part, palette, rule, rdrop, rmove, rdel } = el.dataset;
     if (part) { this.stylePart = part; this.palette = null; return this.render(); }
     if (palette) { this.palette = this.palette === palette ? null : palette; return this.render(); }
     if (rule) { this.ruleOpen = this.ruleOpen === Number(rule) ? -1 : Number(rule); this.palette = null; return this.render(); }
@@ -1172,21 +1200,16 @@ class DashPanel extends HTMLElement {
     if (popup) { this.popupId = popup; this.sel = null; this.side = "page"; return this.render(); }
     if (itab) { this.itab = itab; this.palette = null; return this.render(); }
     if (side) { this.side = side; return this.render(); }
-    if (lradd || lrdel || lrmove || multi) {
+    if (lradd || lrdel || lrmove) {
       const w = this.find(this.sel).w;
       this.snap();
       if (lradd) w[lradd] = [...(w[lradd] || []), {}];
       else if (lrdel) { const [k, i] = lrdel.split(":"); w[k].splice(Number(i), 1); }
-      else if (lrmove) {
+      else {
         const [k, i, step] = lrmove.split(":");
         const a = Number(i), b = a + Number(step);
         if (!w[k][b]) { this.history.pop(); return; }
         [w[k][a], w[k][b]] = [w[k][b], w[k][a]];
-      } else {
-        const [k, v] = multi.split(":");
-        const list = new Set(w[k] || []);
-        if (list.has(v)) list.delete(v); else list.add(v);
-        w[k] = [...list];
       }
       return this.changed();
     }
@@ -1477,8 +1500,19 @@ class DashPanel extends HTMLElement {
 
   async onChange(event) {
     const el = event.composedPath()[0];
-    const { dev, nav, k, push, image, radd } = el.dataset;
+    const { dev, nav, k, push, image, radd, multi } = el.dataset;
     const value = el.value;
+    // cases à cocher d'un choix multiple
+    if (multi !== undefined) {
+      const w = this.find(this.sel).w;
+      const [key, choice] = multi.split(":");
+      const list = new Set(w[key] || (key === "remote_keys" ? REMOTE_DEFAULT : []));
+      this.snap();
+      if (el.checked) list.add(choice); else list.delete(choice);
+      w[key] = [...list];
+      el.blur();
+      return this.changed();
+    }
     if (el.dataset.pack !== undefined) return this.searchIcons(this.picker.box.querySelector("[data-search]").value);
     if (radd !== undefined) {
       if (!value) return;

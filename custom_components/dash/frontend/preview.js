@@ -1,5 +1,5 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled } from "./schema.js?v=0.9.5";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT } from "./schema.js?v=0.9.6";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -29,7 +29,7 @@ const bubble = (name, active, color, cls = "") =>
   `<span class="bubble ${cls}" style="${active ? `color:var(--ico,${color});background:var(--icobg,${rgba(color, 0.26)})` : ""}">${icon(name)}</span>`;
 const labels = (name, sub, color) => `<div class="labels"><b>${esc(name)}</b>${sub === null || sub === "" ? "" : `<small style="${color ? `color:${color};opacity:1` : ""}">${esc(sub)}</small>`}</div>`;
 const slider = (value, color) =>
-  `<div class="slider"><i style="width:${value}%;background:var(--slider,${color})"></i><span style="left:clamp(9px,${value}%,calc(100% - 9px))"></span></div>`;
+  `<div class="slider"><i style="width:${value}%;background:var(--slider,${color})"></i></div>`;
 const chip = (html, on = false, color = "#2196f3") => `<span class="chip" style="${on ? `background:var(--active,${rgba(color, 0.45)})` : ""}">${html}</span>`;
 const square = (name, on = false) => `<span class="square" style="${on ? "background:var(--active,#ffffff55)" : ""}">${icon(name)}</span>`;
 
@@ -94,7 +94,7 @@ function content(w, ctx) {
       return card(`${img}<div class="head">${bubble(w.icon || "sofa", false, accent)}${labels(w.name || "Pièce", sub || null)}</div>`, "", "room");
     }
     case "shortcut":
-      return card(`<span style="color:${w.color || "#fff"}">${icon(w.icon || "home")}</span><b>${esc(w.name || "")}</b>`, "", "tile");
+      return card(`<span style="color:var(--icoidle,${w.color || "#fff"})">${icon(w.icon || "home")}</span><b>${esc(w.name || "")}</b>`, "", "tile");
     case "pill": {
       const kind = w.kind || "state";
       const list = (w.entities || []).map(st).filter(Boolean);
@@ -380,7 +380,7 @@ function content(w, ctx) {
       const second = w.secondary || (free ? "" : s === "unavailable" ? "Indisponible" : momentary ? "Lancer" : on ? "Activé" : "Désactivé");
       const faded = free ? "" : dim;
       if (w.style === "tile")
-        return card(`<span style="color:var(--ico,${w.color || "inherit"})">${icon(glyph)}</span><b>${esc(primary)}</b>${w.secondary ? `<small style="color:${w.secondary_color || "inherit"}">${esc(w.secondary)}</small>` : ""}`,
+        return card(`<span style="color:var(${on ? "--ico" : "--icoidle"},${w.color || "inherit"})">${icon(glyph)}</span><b>${esc(primary)}</b>${w.secondary ? `<small style="color:${w.secondary_color || "inherit"}">${esc(w.secondary)}</small>` : ""}`,
           `${faded};${on ? `background:${rgba(color, 0.45)}` : ""}`, "tile");
       return card(`<div class="head">${bubble(glyph, on || (free && Boolean(w.color || w.icon_color || ctx.theme.icon_color)), color)}${labels(primary, second, w.secondary_color)}</div>`, faded);
     }
@@ -424,20 +424,27 @@ function content(w, ctx) {
     case "media": {
       const url = a.entity_picture;
       const volume = Math.round((a.volume_level ?? 0) * 100);
+      const muteKey = w.mute_button === false ? "" : square(a.is_volume_muted ? "volume-off" : "volume-high", a.is_volume_muted);
+      if (w.media_mode === "volume") return card(`<div class="fanrow">${muteKey}${slider(volume, accent)}</div>`, `${dim};${sized}`, "media ctl");
       return card(`${w.art === false ? "" : `<div class="art">${url ? `<img src="${esc(url)}" alt="">` : icon("music-note")}</div>`}<div class="center"><b>${esc(a.media_title || name)}</b><small>${esc([a.media_artist, a.source].filter(Boolean).join(" · ") || (available ? s : "Indisponible"))}</small></div>
         <div class="transport">${square("skip-previous")}<span class="square big">${icon(s === "playing" ? "pause" : "play")}</span>${square("skip-next")}</div>
-        <div class="fanrow">${square(a.is_volume_muted ? "volume-off" : "volume-high", a.is_volume_muted)}${slider(volume, accent)}${a.source_list?.length ? square("import") : ""}</div>`, `${dim};${sized}`, "media ctl");
+        <div class="fanrow">${muteKey}${slider(volume, accent)}${a.source_list?.length ? square("import") : ""}</div>`, `${dim};${sized}`, "media ctl");
     }
     case "remote": {
       const key = (cls, name_) => `<span class="${cls}">${icon(name_)}</span>`;
-      return card(`<div class="dpad">${key("up", "chevron-up")}${key("left", "chevron-left")}${key("ok", "circle-medium")}${key("right", "chevron-right")}${key("down", "chevron-down")}</div>
-        <div class="transport">${["keyboard-backspace", "home", "menu", "cog", "play-pause"].map((i) => square(i)).join("")}</div>`, `${dim};${sized}`, "ctl");
+      const nav = w.remote_nav || "arrows";
+      const top = nav === "arrows" ? `<div class="dpad">${key("up", "chevron-up")}${key("left", "chevron-left")}${key("ok", "circle-medium")}${key("right", "chevron-right")}${key("down", "chevron-down")}</div>`
+        : nav === "pad" ? `<div class="touchpad">${icon("gesture-swipe")}</div>` : "";
+      const keys = REMOTE_KEYS.filter(([command]) => (w.remote_keys || REMOTE_DEFAULT).includes(command));
+      return card(`${top}${keys.length ? `<div class="transport keys">${keys.map(([, i]) => square(i)).join("")}</div>` : ""}`, `${dim};${sized}`, "ctl");
     }
     case "app":
-      return card(`<span>${icon(w.icon || "apps")}</span><b>${esc(w.name || "Application")}</b>`, dim, "tile");
+      return card(`<span style="color:var(--icoidle,inherit)">${icon(w.icon || "apps")}</span><b>${esc(w.name || "Application")}</b>`, dim, "tile");
     case "source": {
       const current = a.source ?? s;
-      return card(`<b>${esc(w.name || w.source || "Source")}</b>`, `${dim};${w.source && current === w.source ? `background:${rgba("#4caf50", 0.45)}` : ""}`, "tile");
+      const active = Boolean(w.source) && current === w.source;
+      const glyph_ = w.icon ? `<span style="color:${active ? "var(--ico,#fff)" : "var(--icoidle,inherit)"}">${icon(w.icon)}</span>` : "";
+      return card(`${glyph_}<b>${esc(w.name || w.source || "Source")}</b>`, `${dim};${active ? `background:${rgba(w.color || "#4caf50", 0.45)}` : ""}`, "tile");
     }
     default:
       return "";
@@ -451,7 +458,7 @@ export function visible(w, hass) {
 }
 
 // couleurs par élément, transmises à la feuille de style
-const VARS = { slider_color: "--slider", track_color: "--track", button_color: "--btn", button_text_color: "--btntext", active_color: "--active", icon_color: "--ico", icon_bg: "--icobg" };
+const VARS = { slider_color: "--slider", track_color: "--track", button_color: "--btn", button_text_color: "--btntext", active_color: "--active", icon_color: "--ico", icon_idle_color: "--icoidle", icon_bg: "--icobg" };
 const elementVars = (source) => Object.entries(VARS).filter(([key]) => source[key]).map(([key, name]) => `${name}:${source[key]}`);
 
 function widget(source, ctx) {
@@ -580,6 +587,8 @@ export const PREVIEW_CSS = `
 .screen .it.cur{outline:3px solid #fff;outline-offset:1px}
 .screen .it.faded{opacity:.4}
 .screen .insb{box-shadow:-5px 0 0 #fff,0 -5px 0 #fff}
+.screen .insa{box-shadow:5px 0 0 #fff,0 5px 0 #fff}
+.screen .pill>span{color:var(--icoidle,inherit)}
 .screen .zone-on{background:#ffffff14;border-radius:14px}
 .screen .card{position:relative;overflow:hidden;border:var(--line);background:var(--card);border-radius:var(--rad);padding:8px 10px;box-sizing:border-box;width:100%;box-shadow:none}
 .screen .it.ico-on .bubble,.screen .it.ico-on .pill>span,.screen .it.ico-on .title>ha-icon,.screen .it.ico-on .tile>span{color:var(--ico)!important}
@@ -592,7 +601,7 @@ export const PREVIEW_CSS = `
 .screen .empty{width:100%;padding:14px;text-align:center;opacity:.6;font-size:13px}
 .screen .head{position:relative;display:flex;align-items:center;min-height:46px}
 .screen .kid{margin-left:14px;margin-top:4px}
-.screen .bubble{flex:none;width:40px;height:40px;border-radius:50%;background:var(--icobg,#ffffff14);display:flex;align-items:center;justify-content:center}
+.screen .bubble{color:var(--icoidle,inherit);flex:none;width:40px;height:40px;border-radius:50%;background:var(--icobg,#ffffff14);display:flex;align-items:center;justify-content:center}
 .screen .bubble.big{width:58px;height:58px;--mdc-icon-size:32px}
 .screen .labels{flex:1 1 0;min-width:0;margin-left:12px}
 .screen .labels b,.screen .labels small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -671,7 +680,10 @@ export const PREVIEW_CSS = `
 .screen .scene{position:relative;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 8px;border-radius:99px}
 .screen .scene .bubble{background:var(--icobg,#0004);color:var(--ico,#64b5f6)}
 .screen .scene b{font-size:13px}
-.screen .fanrow{display:flex;align-items:center;padding-top:8px}
+.screen .fanrow{display:flex;align-items:center;gap:8px;padding-top:8px}
+.screen .fanrow .square{margin-left:0}
+.screen .touchpad{height:calc(190px * var(--k,1));margin:6px auto;max-width:calc(280px * var(--k,1));border-radius:22px;background:var(--btn,#ffffff12);color:var(--btntext,inherit);display:flex;align-items:center;justify-content:center;opacity:.9}
+.screen .keys{flex-wrap:wrap}
 .screen .fanrow .slider{margin-left:0}
 .screen .grow{flex:1}
 .screen .media{padding:16px}

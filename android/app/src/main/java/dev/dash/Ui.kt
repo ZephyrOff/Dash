@@ -136,6 +136,7 @@ class Slider(context: Context, private val vertical: Boolean, var color: Int, pr
             if (vertical) canvas.drawRect(0f, height * (1 - value), width.toFloat(), height.toFloat(), paint)
             else canvas.drawRect(0f, 0f, width * value, height.toFloat(), paint)
         }
+        if (colors == null) { canvas.restore(); return }
         paint.color = Color.WHITE
         val thick = context.dp(2).toFloat()
         val inset = context.dp(9).toFloat()

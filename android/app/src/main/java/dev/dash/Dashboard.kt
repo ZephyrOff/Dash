@@ -55,14 +55,14 @@ fun formatNumber(value: Double): String =
 /** Couleurs choisies par élément ; null : la couleur habituelle du widget. */
 data class Skin(
     val slider: Int? = null, val track: Int? = null, val button: Int? = null, val buttonText: Int? = null,
-    val active: Int? = null, val icon: Int? = null, val iconBg: Int? = null,
+    val active: Int? = null, val icon: Int? = null, val iconBg: Int? = null, val iconIdle: Int? = null,
 ) {
     /** Les réglages de `json` par-dessus ceux-ci. */
     fun with(json: JSONObject): Skin {
         fun pick(key: String, other: Int?) = json.optString(key).takeIf { it.isNotEmpty() }?.let { parseColor(it, 0) } ?: other
         return Skin(
             pick("slider_color", slider), pick("track_color", track), pick("button_color", button), pick("button_text_color", buttonText),
-            pick("active_color", active), pick("icon_color", icon), pick("icon_bg", iconBg),
+            pick("active_color", active), pick("icon_color", icon), pick("icon_bg", iconBg), pick("icon_idle_color", iconIdle),
         )
     }
 }
@@ -233,6 +233,19 @@ class Dashboard(
     }
 
     fun has(id: String) = pages.any { it.getString("id") == id }
+
+    private fun columns(found: View = view, into: MutableList<ScrollView> = ArrayList()): List<ScrollView> {
+        if (found is ScrollView) into.add(found)
+        else if (found is ViewGroup) for (i in 0 until found.childCount) columns(found.getChildAt(i), into)
+        return into
+    }
+
+    /** Défilement de chaque colonne de la page affichée. */
+    fun scrolls() = columns().map { it.scrollY }
+
+    fun restore(places: List<Int>) {
+        view.post { columns().zip(places).forEach { (column, y) -> column.scrollTo(0, y) } }
+    }
 
     init { Mdi.register(profile.optJSONObject("icons")) }
 

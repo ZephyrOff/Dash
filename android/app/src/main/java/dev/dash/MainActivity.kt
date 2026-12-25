@@ -375,6 +375,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
 
     private fun configure(message: JSONObject) {
         val previous = dashboard?.pageId
+        val scrolled = dashboard?.scrolls().orEmpty()
         closeSheet()
         closePopup()
         loading.clear() // une image demandée avant ce profil n'avait peut-être pas encore le droit d'être servie
@@ -401,6 +402,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         board.view.isLongClickable = true
         board.view.setOnLongClickListener { menu(); true }
         board.show(previous ?: "")
+        if (board.pageId == previous) board.restore(scrolled)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

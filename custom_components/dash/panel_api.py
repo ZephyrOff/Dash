@@ -9,7 +9,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 
 from .assets import async_load_image, async_save_image
-from .const import ALARM_MODES, DOMAIN, ELEMENT_COLORS, ENTITY_KEYS, ENTITY_LISTS, GESTURES, ROW_LISTS, WIDGET_DOMAINS
+from .const import ALARM_MODES, DOMAIN, ELEMENT_COLORS, ENTITY_KEYS, ENTITY_LISTS, GESTURES, REMOTE_COMMANDS, ROW_LISTS, WIDGET_DOMAINS
 from .hub import iter_widgets
 
 # « nom » (Material Design Icons) ou « pack:nom » (pack d'icônes ajouté à HA)
@@ -175,6 +175,10 @@ BASE_WIDGET = {
     vol.Optional("bar_style"): vol.In(["chips", "switch", "tabs"]),
     vol.Optional("arming"): vol.In(["all", "home_away", "away", "none"]),
     vol.Optional("source"): TEXT,
+    vol.Optional("media_mode"): vol.In(["full", "volume"]),
+    vol.Optional("mute_button"): bool,
+    vol.Optional("remote_nav"): vol.In(["arrows", "pad", "none"]),
+    vol.Optional("remote_keys"): vol.All([vol.In(REMOTE_COMMANDS)], vol.Length(max=20)),
 }
 INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)]})
 TAB = vol.Schema({vol.Optional("name"): TEXT, vol.Optional("icon"): ICON, vol.Optional("items"): vol.All([INNER], vol.Length(max=30))})
