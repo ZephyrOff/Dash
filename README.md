@@ -58,7 +58,14 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
-## Nouveau en 0.9.6
+## Nouveau en 0.9.7
+
+- **Placement libre** : la page est une grille de 24 cases de large. Chaque carte a sa position et sa taille : on la tire pour la déplacer, on tire sa pastille pour la redimensionner (ou les flèches et Maj + flèches).
+- **Trois formats** : horizontale, verticale et téléphone ont chacun leur placement. Un format non réglé est calculé à partir de l'horizontale.
+- **Pages existantes** : « Passer en placement libre » reprend la disposition affichée. « Revenir aux colonnes » annule. Les pages neuves sont libres.
+- Deux cartes ne peuvent pas se chevaucher. Les popups et l'intérieur des groupes restent en colonnes.
+
+### Nouveau en 0.9.6
 
 - **Lecteur média** : affichage « Volume seul » (la jauge, avec le bouton muet en option).
 - **Jauges** : plus de trait servant de curseur.

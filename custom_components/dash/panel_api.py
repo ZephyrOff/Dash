@@ -183,6 +183,9 @@ BASE_WIDGET = {
 INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)]})
 TAB = vol.Schema({vol.Optional("name"): TEXT, vol.Optional("icon"): ICON, vol.Optional("items"): vol.All([INNER], vol.Length(max=30))})
 WIDGET = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)], vol.Optional("tabs"): vol.All([TAB], vol.Length(max=12))})
+PLACE = vol.ExactSequence(
+    [vol.All(int, vol.Range(min=low, max=high)) for low, high in ((0, 23), (0, 2000), (1, 24), (1, 400))]
+)
 PAGE = vol.Schema(
     {
         vol.Required("id"): ID,
@@ -194,6 +197,9 @@ PAGE = vol.Schema(
         vol.Optional("align"): vol.In(["start", "center", "spread"]),
         vol.Required("cols"): vol.All([[WIDGET]], vol.Length(min=1, max=6)),
         vol.Optional("widths"): vol.All([vol.All(vol.Coerce(float), vol.Range(min=0.25, max=4))], vol.Length(max=6)),
+        # placement libre : [gauche, haut, largeur, hauteur] de chaque widget, format par format
+        vol.Optional("free"): bool,
+        vol.Optional("layout"): {vol.Optional(f): {ID: PLACE} for f in ("landscape", "portrait", "phone")},
     }
 )
 # un popup : une page flottante avec ses propres colonnes

@@ -1,0 +1,110 @@
+package dev.dash
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import org.json.JSONObject
+
+/** Placement libre : grille de 24 cases, hauteur par pas de 8 dp. Même calcul que frontend/grid.js. */
+object Grid {
+    const val COLS = 24
+    const val ROW = 8
+
+    class Place(val x: Int, val y: Int, val w: Int, val h: Int) {
+        fun clashes(o: Place) = x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+    }
+
+    private val heights = mapOf(
+        "clock" to 14, "date" to 8, "pill" to 6, "title" to 6, "banner" to 10, "sensor" to 18, "camera" to 28, "media" to 44,
+        "remote" to 40, "light" to 14, "strip" to 14, "toggle" to 10, "shortcut" to 12, "app" to 12, "source" to 12, "scene" to 12,
+        "cover" to 16, "weather" to 24, "calendar" to 36, "agenda" to 24, "alarm" to 30, "historygraph" to 24, "room" to 16,
+    )
+    private val narrow = listOf("shortcut", "app", "source", "scene", "pill")
+
+    private fun size(w: JSONObject): Pair<Int, Int> {
+        val type = w.optString("type")
+        if (type == "media" && w.optString("media_mode") == "volume") return 8 to 8
+        return (if (type in narrow) 4 else 8) to (heights[type] ?: 16)
+    }
+
+    /** Première place libre, de haut en bas puis de gauche à droite. */
+    private fun spot(placed: Collection<Place>, w: Int, h: Int): Place {
+        val bottom = placed.maxOfOrNull { it.y + it.h } ?: 0
+        for (y in 0 until bottom) for (x in 0..COLS - w) {
+            val wanted = Place(x, y, w, h)
+            if (placed.none { it.clashes(wanted) }) return wanted
+        }
+        return Place(0, bottom, w, h)
+    }
+
+    /** Position de chaque widget : celle enregistrée pour ce format, sinon calculée. */
+    fun resolve(page: JSONObject, format: String): LinkedHashMap<String, Place> {
+        val cols = page.getJSONArray("cols")
+        val widgets = (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }
+        val stored = page.optJSONObject("layout")?.optJSONObject(format)
+        val out = LinkedHashMap<String, Place>()
+        for (w in widgets) {
+            val id = w.getString("id")
+            stored?.optJSONArray(id)?.let { out[id] = Place(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) }
+        }
+        var missing = widgets.filter { it.getString("id") !in out }
+        if (missing.isEmpty()) return out
+        val base = if (format == "landscape") null else resolve(page, "landscape")
+        if (base != null) missing = missing.sortedWith(compareBy({ base[it.getString("id")]!!.y }, { base[it.getString("id")]!!.x }))
+        for (widget in missing) {
+            val id = widget.getString("id")
+            var (w, h) = size(widget)
+            if (base != null) {
+                val from = base[id]!!
+                w = if (from.w <= (if (format == "phone") 8 else 12)) 12 else COLS
+                h = from.h
+            }
+            out[id] = spot(out.values, w, h)
+        }
+        return out
+    }
+}
+
+/** La page libre elle-même : chaque carte remplit sa case. */
+class Board(context: Context, private val open: (Set<String>) -> Boolean) : ViewGroup(context) {
+    class Spot(val place: Grid.Place, val ids: Set<String>) : LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+
+    private val inset = context.dp(9) / 2
+    private val row get() = context.dp(Grid.ROW)
+
+    private fun left(p: Grid.Place, width: Int) = p.x * width / Grid.COLS
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        var bottom = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.visibility == GONE) continue
+            val spot = child.layoutParams as Spot
+            val p = spot.place
+            val w = MeasureSpec.makeMeasureSpec(maxOf(0, left(Grid.Place(p.x + p.w, 0, 0, 0), width) - left(p, width) - 2 * inset), MeasureSpec.EXACTLY)
+            val h = maxOf(0, p.h * row - 2 * inset)
+            child.measure(w, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            // une liste de lumières dépliée dépasse de sa case le temps qu'elle reste ouverte
+            if (open(spot.ids)) {
+                child.measure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                if (child.measuredHeight < h) child.measure(w, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                else if (child.measuredHeight > h) child.bringToFront()
+            }
+            bottom = maxOf(bottom, p.y * row + child.measuredHeight + 2 * inset)
+        }
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), bottom + paddingTop + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val width = r - l - paddingLeft - paddingRight
+        for (i in 0 until childCount) {
+            val child: View = getChildAt(i)
+            if (child.visibility == GONE) continue
+            val p = (child.layoutParams as Spot).place
+            val x = paddingLeft + left(p, width) + inset
+            val y = paddingTop + p.y * row + inset
+            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+        }
+    }
+}

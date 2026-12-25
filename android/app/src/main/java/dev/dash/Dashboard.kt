@@ -376,7 +376,52 @@ class Dashboard(
 
     private val navMode get() = style.optString("nav", "bottom")
 
+    /** Format de l'écran, qui choisit les positions d'une page libre. */
+    private fun format(): String {
+        val config = activity.resources.configuration
+        if (config.smallestScreenWidthDp < 600) return "phone"
+        val screen = activity.resources.displayMetrics
+        return if (screen.widthPixels > screen.heightPixels) "landscape" else "portrait"
+    }
+
+    private var freeform = false
+
+    private fun free(page: JSONObject): View {
+        val edge = context.dp(page.optInt("margin", 22))
+        val board = Board(context) { ids -> ids.any { it in expanded } }
+        board.setPadding(if (navMode == "left") context.dp(88) else edge, context.dp(if (navMode == "top") 92 else 20), edge, context.dp(if (navMode == "bottom") 100 else 40))
+        val places = Grid.resolve(page, format())
+        val cols = page.getJSONArray("cols")
+        freeform = true
+        (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }.forEach { widget ->
+            val place = places[widget.getString("id")] ?: return@forEach
+            // la case donne la taille : ni largeur en douzièmes ni marges propres
+            val placed = JSONObject(widget.toString()).apply { remove("span"); remove("margin_top"); remove("margin_bottom") }
+            val holder = Flow(context)
+            add(holder, placed, false)
+            val view = holder.getChildAt(0) ?: return@forEach
+            holder.removeView(view)
+            fill(view, placed)
+            val ids = setOf(placed.getString("id")) + (placed.optJSONArray("items")?.objects()?.map { it.getString("id") } ?: emptyList())
+            board.addView(view, Board.Spot(place, ids))
+        }
+        freeform = false
+        val scroll = ScrollView(context)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.isFillViewport = true
+        scroll.addView(board)
+        return scroll
+    }
+
+    /** Dans une case plus haute que lui, le contenu d'une carte se centre. */
+    private fun fill(view: View, widget: JSONObject) {
+        if (view is LinearLayout && view.orientation == LinearLayout.VERTICAL && widget.optString("text_valign") != "top" && widget.optString("text_valign") != "bottom") {
+            view.gravity = (view.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) or Gravity.CENTER_VERTICAL
+        }
+    }
+
     private fun build(page: JSONObject): View {
+        if (page.optBoolean("free")) return free(page)
         val cols = page.getJSONArray("cols")
         val count = cols.length()
         val gap = context.dp(22)
@@ -476,6 +521,7 @@ class Dashboard(
     /** Widget à règles : redessiné quand une autre règle devient vraie. */
     private fun changing(widget: JSONObject, inGroup: Boolean): View {
         val holder = FrameLayout(context)
+        val sized = freeform && !inGroup
         val rules = widget.getJSONArray("rules").objects()
         val entities = rules.map { it.optString("entity").ifEmpty { widget.optString("entity") } }
         var shown: Int? = null
@@ -494,7 +540,7 @@ class Dashboard(
             scopes.add(removers)
             try {
                 holder.removeAllViews()
-                draw(ruled(widget, index), inGroup)?.let { holder.addView(it, MATCH_PARENT, WRAP_CONTENT) }
+                draw(ruled(widget, index), inGroup)?.let { holder.addView(it, MATCH_PARENT, if (sized) MATCH_PARENT else WRAP_CONTENT); if (sized) fill(it, widget) }
             } finally {
                 scopes.removeAt(scopes.lastIndex)
             }

@@ -1,5 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT } from "./schema.js?v=0.9.6";
+import { COLS, ROW, resolve } from "./grid.js?v=0.9.7";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT } from "./schema.js?v=0.9.7";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -562,12 +563,26 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
     nav = `<nav class="${mode}">${(shown.length ? shown : [profile.pages[0]]).map((p) => `<span class="${p === page ? "on" : ""}" data-goto="${profile.pages.indexOf(p)}" title="${esc(p.name)}" style="${p === page ? `background:${rgba(accent, 0.4)}` : ""}">${icon(p.icon || "home")}</span>`).join("")}${docked.map((p) => `<span data-gopopup="${esc(p.id)}" title="${esc(p.name)}">${icon(p.icon || "dock-window")}</span>`).join("")}</nav>`;
   }
 
+  const top = mode === "top" ? 92 : 20;
+  const bottom = mode === "bottom" ? 100 : 40;
+  let body = `<div class="cols" style="padding:0 ${edge}px 0 ${left}px;justify-content:${align === "start" ? "flex-start" : "center"}">${page.cols
+    .map((col, c) => `<div class="col" style="width:${unit * weights[c]}px;margin-left:${(c ? 22 : 0) + spread}px"><div class="flow" data-zone="c${c}" style="padding-top:${top}px;padding-bottom:${bottom}px">${col.map((w) => widget(w, ctx)).join("")}</div></div>`)
+    .join("")}</div>`;
+  if (page.free) {
+    // placement libre : chaque carte à sa position ; le widget remplit sa case, sans largeur ni marges propres
+    const places = resolve(page, ctx.format || "landscape");
+    const rows = [...places.values()].reduce((m, p) => Math.max(m, p[1] + p[3]), 0);
+    body = `<div class="cols" style="padding:0 ${edge}px 0 ${left}px"><div class="freeform" style="padding:${top}px 0 ${bottom}px"><div class="board" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
+      const [x, y, cw, ch] = places.get(w.id);
+      const handle = w.id === ctx.selected ? `<span class="grip" data-grip="${esc(w.id)}" title="Redimensionner"></span>` : "";
+      return `<div class="cell" data-cell="${esc(w.id)}" style="left:${(x / COLS) * 100}%;top:${y * ROW}px;width:${(cw / COLS) * 100}%;height:${ch * ROW}px">${widget({ ...w, span: 12, margin_top: 0, margin_bottom: 0 }, ctx)}${handle}</div>`;
+    }).join("")}</div></div></div>`;
+  }
+
   return `<div class="screen" style="width:${width}px;height:${height}px">
     <div class="zoom" style="zoom:${zoom};width:${inner}px;height:${tall}px;--card:${rgba(style.card_color || "#0e0816", (style.card ?? 45) / 100)};--rad:${style.radius ?? 20}px;color:${style.text_color || "#fff"};--line:${style.border_color ? `1px solid ${style.border_color}` : "0 none"};${elementVars(style).join(";")}">
     <div class="back" style="background:${background(style, assets.image)}"></div>
-    <div class="cols" style="padding:0 ${edge}px 0 ${left}px;justify-content:${align === "start" ? "flex-start" : "center"}">${page.cols
-      .map((col, c) => `<div class="col" style="width:${unit * weights[c]}px;margin-left:${(c ? 22 : 0) + spread}px"><div class="flow" data-zone="c${c}" style="padding-top:${mode === "top" ? 92 : 20}px;padding-bottom:${mode === "bottom" ? 100 : 40}px">${col.map((w) => widget(w, ctx)).join("")}</div></div>`)
-      .join("")}</div>${nav}${popup ? popupHTML(popup, inner, ctx) : ""}</div></div>`;
+    ${body}${nav}${popup ? popupHTML(popup, inner, ctx) : ""}</div></div>`;
 }
 
 export const PREVIEW_CSS = `
@@ -582,6 +597,18 @@ export const PREVIEW_CSS = `
 .screen .it.cimg>.card::after{background:rgba(0,0,0,var(--cshade))}
 .screen .col{flex:none;overflow-y:auto;scrollbar-width:none;outline:1px dashed #ffffff30;outline-offset:-6px;border-radius:14px}
 .screen .col>.flow{min-height:100%;box-sizing:border-box;padding-top:20px}
+.screen .freeform{width:100%;height:100%;overflow-y:auto;scrollbar-width:none;box-sizing:border-box}
+.screen .board{position:relative;min-height:100%}
+.screen .cell{position:absolute;box-sizing:border-box;padding:4.5px}
+.screen .cell>.it{width:100%!important;height:100%;margin:0!important;display:flex;flex-direction:column}
+.screen .cell>.it>*{flex:1 1 auto;min-height:0}
+.screen .cell>.it>.card{display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.screen .cell>.it>.card>*{flex-shrink:0}
+.screen .cell>.it>.pill{box-sizing:border-box;justify-content:center}
+.screen .cell .camera{aspect-ratio:auto;height:100%}
+.screen .cell.moving{z-index:5;opacity:.9}
+.screen .cell.bad>.it{outline:3px solid #ff5b5b}
+.screen .grip{position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:50%;background:#fff;border:5px solid #4aa8ff;box-sizing:border-box;cursor:nwse-resize;touch-action:none;z-index:6}
 .screen .flow{display:flex;flex-wrap:wrap;gap:var(--gap,9px);align-content:flex-start;align-items:flex-start}
 .screen .it{position:relative;min-width:0;cursor:grab;touch-action:none;border-radius:var(--rad)}
 .screen .it.cur{outline:3px solid #fff;outline-offset:1px}
@@ -684,6 +711,7 @@ export const PREVIEW_CSS = `
 .screen .fanrow .square{margin-left:0}
 .screen .touchpad{height:calc(190px * var(--k,1));margin:6px auto;max-width:calc(280px * var(--k,1));border-radius:22px;background:var(--btn,#ffffff12);color:var(--btntext,inherit);display:flex;align-items:center;justify-content:center;opacity:.9}
 .screen .keys{flex-wrap:wrap}
+.screen .touchpad,.screen .dpad{width:100%}
 .screen .fanrow .slider{margin-left:0}
 .screen .grow{flex:1}
 .screen .media{padding:16px}

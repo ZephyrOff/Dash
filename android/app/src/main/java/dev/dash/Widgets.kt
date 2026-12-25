@@ -225,6 +225,7 @@ private class Ratio(context: android.content.Context, private val ratio: Float, 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         var width = MeasureSpec.getSize(widthSpec)
         if (max > 0) width = minOf(width, max)
+        if (max == 0 && MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthSpec, heightSpec)
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec((width * ratio).toInt(), MeasureSpec.EXACTLY),
