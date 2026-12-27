@@ -1,8 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.8";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, resolve, spot } from "./grid.js?v=0.9.8";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.9.8";
-import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.8";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.9";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.9.9";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.9.9";
+import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.9";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -29,7 +29,7 @@ const FRENCH = { lumiere: "lightbulb ceiling-light lamp", lampe: "lamp lightbulb
   serveur: "server", reseau: "router-wireless lan", telephone: "cellphone phone", etage: "stairs floor-plan", escalier: "stairs", cafe: "coffee", canape: "sofa", lit: "bed" };
 
 const newPage = (name, iconName) => ({ id: uid("pg"), name, icon: iconName, nav: true, maxWidth: 600, align: "center", free: true, cols: [[]] });
-const newPopup = (name) => ({ id: uid("pop"), name, icon: "dock-window", position: "bottom", timeout: 30, dim: true, wake: true, cols: [[]] });
+const newPopup = (name) => ({ id: uid("pop"), name, icon: "dock-window", position: "bottom", timeout: 30, wake: true, free: true, cols: [[]] });
 const kids = (w) => [...(w.items || []), ...(w.tabs || []).flatMap((t) => t.items || [])];
 const widgetsOf = (profile) => [...profile.pages, ...(profile.popups || [])].flatMap((g) => g.cols.flat()).flatMap((w) => [w, ...kids(w).flatMap((x) => [x, ...kids(x)])]);
 const domainOf = (id) => String(id).split(".")[0];
@@ -223,7 +223,7 @@ class DashPanel extends HTMLElement {
   }
 
   async saveProfile(profile) {
-    for (const page of profile.pages) {
+    for (const page of [...profile.pages, ...(profile.popups || [])]) {
       const ids = new Set(page.cols.flat().map((w) => w.id));
       for (const places of Object.values(page.layout || {})) for (const id of Object.keys(places)) if (!ids.has(id)) delete places[id];
     }
@@ -469,10 +469,10 @@ class DashPanel extends HTMLElement {
         <div class="center">
           <div class="bar tools">
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
-            ${this.free ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] ? "" : " (auto)"}</button>`).join("")}</span>
-            <label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>
-            ${this.format !== "landscape" && g.layout?.[this.format] ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}
-            <button data-act="to-cols">Revenir aux colonnes</button>` : `${this.popup ? "" : '<button data-act="to-free">Passer en placement libre</button>'}
+            ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : " (auto)"}</button>`).join("")}</span>
+            ${this.format !== "landscape" && (g.layout?.[this.format] || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
+            ${this.free ? `${this.popup ? "" : `<label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>`}
+            <button data-act="to-cols">Revenir aux colonnes</button>` : `<button data-act="to-free">Passer en placement libre</button>
             <details class="pop" data-key="layout"><summary>Mise en page</summary><div class="popbody">
             <span class="set">Colonnes ${(this.popup ? [1, 2, 3] : [1, 2, 3, 4, 5, 6]).map((n) => `<button data-cols="${n}" class="${g.cols.length === n ? "on" : ""}">${n}</button>`).join("")}</span>
             ${this.popup ? "" : `<label class="inline">Largeur max <input type="range" data-live="page.maxWidth" min="280" max="1000" step="20" value="${g.maxWidth || 1000}"><output>${g.maxWidth ? `${g.maxWidth} px` : "sans limite"}</output></label>
@@ -524,10 +524,10 @@ class DashPanel extends HTMLElement {
   }
 
   /** Réglages de l'image de fond des cartes, pour le thème. */
-  cardImageFields(style) {
+  cardImageFields(style, scope = "style") {
     return CARD_IMAGE.slice(1).map(([key, label, kind, extra]) => kind === "select"
-      ? select(label, `style.${key}`, style[key] ?? extra[0][0], extra)
-      : range(label, `style.${key}`, style[key] ?? extra[2], extra[0], extra[1])).join("");
+      ? select(label, `${scope}.${key}`, style[key] ?? extra[0][0], extra)
+      : range(label, `${scope === "popup" ? "page" : scope}.${key}`, style[key] ?? extra[2], extra[0], extra[1])).join("");
   }
 
   haloFields(style) {
@@ -541,15 +541,39 @@ class DashPanel extends HTMLElement {
       + `<label><span>Repartir d'un fond existant</span><select data-halofrom><option value="">Choisir…</option>${Object.entries(BACKGROUNDS).map(([k, b]) => option(k, b[0], "")).join("")}</select></label>`;
   }
 
+  /** Emplacement de la fenêtre pour le format affiché. */
+  windowFields(popup) {
+    const rect = popupRect(popup, this.format);
+    const box = (label, i) => `<label><span>${label}</span><input type="number" data-k="win.${i}" value="${rect ? rect[i] : ""}" min="0" max="100" step="1" placeholder="auto"></label>`;
+    return `${popup.window ? '<button data-act="window-reset">Revenir à une position prédéfinie</button>'
+        : select("Position", "popup.position", popup.position || "bottom", [["bottom", "En bas"], ["center", "Au centre"], ["right", "À droite"], ["full", "Plein écran"]])}
+      <div class="placebox">${box("Gauche %", 0)}${box("Haut %", 1)}${box("Largeur %", 2)}${box("Hauteur %", 3)}</div>
+      <p class="muted">Ou tire la fenêtre par sa barre du haut, et redimensionne-la par la pastille en bas à droite. Le réglage vaut pour le format affiché.</p>`;
+  }
+
+  /** Habillage de la fenêtre. */
+  windowStyle(popup) {
+    const tone = (label, key, fallback) => `<div class="colorrow"><span>${label}</span><input type="color" data-k="popup.${key}" value="${popup[key] || fallback}" aria-label="${label}" class="${popup[key] ? "" : "unset"}">${popup[key] ? `<button data-act="popup-nocolor" data-imgkey="${key}" title="Automatique">✕</button>` : ""}</div>`;
+    const slide = (label, key, min, max, fallback) => field(`${label} : ${popup[key] ?? fallback}`, `<input type="range" data-k="popup.${key}" min="${min}" max="${max}" value="${popup[key] ?? fallback}">`);
+    return `${tone("Couleur de la fenêtre", "bg", "#181224")}${slide("Opacité du fond (%)", "bg_opacity", 0, 100, 95)}${slide("Arrondi", "radius", 0, 60, 28)}
+      ${tone("Bordure", "border", "#ffffff")}${slide("Marge intérieure", "padding", 0, 60, 16)}${slide("Assombrir la page derrière (%)", "veil", 0, 95, popup.dim === false ? 0 : 60)}
+      ${select("Titre", "popup.hide_title", popup.hide_title ? 0 : 1, [[1, "Affiché"], [0, "Masqué"]])}
+      ${popup.hide_title ? "" : slide("Taille du titre", "title_size", 10, 48, 17) + tone("Couleur du titre", "title_color", "#ffffff")}
+      ${select("Bouton fermer", "popup.hide_close", popup.hide_close ? 0 : 1, [[1, "Affiché"], [0, "Masqué"]])}
+      ${popup.hide_close ? '<p class="muted">Le popup se ferme en touchant à côté, avec « retour » ou à la fin de son délai. S\'il couvre tout l\'écran, garde le bouton.</p>' : ""}
+      ${this.imageField("popup", "Image de fond de la fenêtre", popup.card_image, "card_image")}
+      ${popup.card_image ? this.cardImageFields(popup, "popup") : ""}`;
+  }
+
   popupFields(popup) {
     const trigger = popup.trigger || {};
     const yesNo = [[1, "Oui"], [0, "Non"]];
     return `${input("Nom", "popup.name", popup.name)}
       ${input("Identifiant (pour l'action dash.open_popup)", "popup.id", popup.id)}
       ${this.iconPicker("page", popup.icon)}
-      ${select("Position", "popup.position", popup.position || "bottom", [["bottom", "En bas"], ["center", "Au centre"], ["right", "À droite"], ["full", "Plein écran"]])}
+      ${this.windowFields(popup)}
       ${select("Fermeture automatique", "popup.timeout", popup.timeout ?? 30, [[0, "Jamais"], [15, "Après 15 s"], [30, "Après 30 s"], [60, "Après 1 min"], [300, "Après 5 min"]])}
-      ${select("Assombrir la page derrière", "popup.dim", popup.dim === false ? 0 : 1, yesNo)}
+      ${this.windowStyle(popup)}
       <h3>Ouverture</h3>
       ${select("Icône dans le dock", "popup.dock", popup.dock ? 1 : 0, yesNo)}
       ${this.entityInput("Quand cette entité change (facultatif)", "popup.trigger.entity", trigger.entity, [])}
@@ -574,7 +598,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.8");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.9");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -958,16 +982,51 @@ class DashPanel extends HTMLElement {
   /* ---------- aperçu ---------- */
   /* ---------- placement libre ---------- */
   get free() {
-    return !this.popup && Boolean(this.page.free);
+    return Boolean(this.page.free);
+  }
+
+  /** Un réglage par format d'écran : les pages libres, et la fenêtre de tout popup. */
+  get formats() {
+    return Boolean(this.popup) || this.free;
   }
 
   /** Écran de l'aperçu : en placement libre, c'est le format édité qui décide. */
   frame() {
     const devices = this.devices();
     const [name, a, b] = devices[this.device] || devices.a9;
-    if (!this.free) return [name, a, b];
+    if (!this.formats) return [name, a, b];
     if (this.format === "phone") return ["Téléphone", 390, 844];
     return [name, this.format === "portrait" ? Math.min(a, b) : Math.max(a, b), this.format === "portrait" ? Math.max(a, b) : Math.min(a, b)];
+  }
+
+  /** La zone où se posent les cartes : le popup édité, sinon la page. */
+  board() {
+    return this.shadowRoot.querySelector(this.popup ? ".screen .popup .board" : ".screen .board");
+  }
+
+  /** Fenêtre du popup telle qu'elle est affichée, en % de l'écran. */
+  popupBox() {
+    const own = popupRect(this.popup, this.format);
+    if (own) return [...own];
+    const screen = this.shadowRoot.querySelector(".screen .zoom").getBoundingClientRect();
+    const r = this.shadowRoot.querySelector(".screen .popup").getBoundingClientRect();
+    return fitRect([((r.left - screen.left) / screen.width) * 100, ((r.top - screen.top) / screen.height) * 100, (r.width / screen.width) * 100, (r.height / screen.height) * 100]);
+  }
+
+  setWindow(rect, tag) {
+    this.snap(tag);
+    (this.popup.window ||= {})[this.format] = fitRect(rect);
+    this.changed();
+  }
+
+  movePopup(event, drag) {
+    const screen = this.shadowRoot.querySelector(".screen .zoom").getBoundingClientRect();
+    const box = this.shadowRoot.querySelector(".screen .popup");
+    const dx = ((event.clientX - drag.x) / screen.width) * 100, dy = ((event.clientY - drag.y) / screen.height) * 100;
+    const [x, y, w, h] = drag.from;
+    drag.rect = fitRect(drag.pwin === "size" ? [x, y, Math.min(w + dx, 100 - x), Math.min(h + dy, 100 - y)] : [x + dx, y + dy, w, h]);
+    box.parentElement.className = "veil custom";
+    Object.assign(box.style, { position: "absolute", left: `${drag.rect[0]}%`, top: `${drag.rect[1]}%`, width: `${drag.rect[2]}%`, height: `${drag.rect[3]}%`, maxHeight: "none" });
   }
 
   /** La page garde les positions de ce format telles qu'elles sont affichées, avant d'en changer une. */
@@ -1004,8 +1063,8 @@ class DashPanel extends HTMLElement {
   toFree() {
     this.snap();
     const page = this.page;
+    const popup = Boolean(this.popup);
     this.format = "landscape";
-    this.popupId = null;
     this.render();
     const screen = this.shadowRoot.querySelector(".screen .zoom");
     const [, width] = this.frame();
@@ -1016,16 +1075,20 @@ class DashPanel extends HTMLElement {
     const top = style.nav === "top" ? 92 : 20;
     const box = screen.getBoundingClientRect();
     const scale = box.width / inner;
-    const cell = (inner - left - edge) / COLS;
+    // dans un popup, la grille part du bord de ses colonnes
+    const area = popup && screen.querySelector(".popup .pcols").getBoundingClientRect();
+    const originX = popup ? (area.left - box.left) / scale - 4.5 : left;
+    const originY = popup ? (area.top - box.top) / scale : top;
+    const cell = (popup ? area.width / scale + 9 : inner - left - edge) / COLS;
     const found = [];
     for (const w of page.cols.flat()) {
-      const el = screen.querySelector(`.it[data-id="${w.id}"]`);
+      const el = screen.querySelector(`${popup ? ".popup " : ""}.it[data-id="${w.id}"]`);
       if (!el) continue;
       const r = el.getBoundingClientRect();
-      const scrolled = el.closest(".col")?.scrollTop || 0;
+      const scrolled = el.closest(popup ? ".pcols" : ".col")?.scrollTop || 0;
       // 4,5 px de retrait autour de chaque carte dans sa case
-      const x = ((r.left - box.left) / scale - left - 4.5) / cell;
-      const y = ((r.top - box.top) / scale + scrolled - top - 4.5) / ROW;
+      const x = ((r.left - box.left) / scale - originX - 4.5) / cell;
+      const y = ((r.top - box.top) / scale + scrolled - originY - 4.5) / ROW;
       found.push([w.id, fit([x, y, (r.width / scale + 9) / cell, Math.ceil((r.height / scale + 9) / ROW)])]);
     }
     const placed = [];
@@ -1044,7 +1107,7 @@ class DashPanel extends HTMLElement {
 
   /** Case de la grille sous le pointeur. */
   cellAt(x, y) {
-    const board = this.shadowRoot.querySelector(".screen .board");
+    const board = this.board();
     const r = board?.getBoundingClientRect();
     if (!r || x < r.left || x > r.right || y < r.top - 20) return null;
     const scale = r.width / board.offsetWidth;
@@ -1052,7 +1115,7 @@ class DashPanel extends HTMLElement {
   }
 
   moveFree(event, drag) {
-    const board = this.shadowRoot.querySelector(".screen .board");
+    const board = this.board();
     const cell = board.querySelector(`[data-cell="${drag.free}"]`);
     const r = board.getBoundingClientRect();
     const scale = r.width / board.offsetWidth;
@@ -1277,6 +1340,12 @@ class DashPanel extends HTMLElement {
       this.render();
       return;
     }
+    const pwin = this.popup && path.find((n) => n.dataset.pwin)?.dataset.pwin;
+    if (pwin) {
+      event.preventDefault();
+      this.drag = { pwin, from: this.popupBox(), x: event.clientX, y: event.clientY };
+      return;
+    }
     const tab = path.find((n) => n.dataset.page !== undefined);
     if (tab) { this.drag = { page: Number(tab.dataset.page), x: event.clientX, y: event.clientY }; return; }
     if (this.free) {
@@ -1303,6 +1372,7 @@ class DashPanel extends HTMLElement {
     drag.to = null;
     drag.x2 = event.clientX;
     drag.y2 = event.clientY;
+    if (drag.pwin) return this.movePopup(event, drag);
     if (drag.free) return this.moveFree(event, drag);
     this.clearMarks();
     if (drag.page !== undefined) {
@@ -1345,6 +1415,13 @@ class DashPanel extends HTMLElement {
     this.drag = null;
     if (!drag) return;
     this.clearMarks();
+    if (drag.pwin) {
+      this._swallow = true;
+      if (drag.moved && drag.rect) return this.setWindow(drag.rect);
+      // simple toucher sur la fenêtre : ses réglages
+      this.sel = null; this.side = "page";
+      return this.render();
+    }
     if (drag.page !== undefined) {
       if (!drag.moved) return;
       this._swallow = true;
@@ -1635,7 +1712,7 @@ class DashPanel extends HTMLElement {
     }
     if (noimage) {
       this.snap();
-      delete (noimage === "w" ? this.find(this.sel).w : this.profile.style)[el.dataset.imgkey || "image"];
+      delete (noimage === "w" ? this.find(this.sel).w : noimage === "popup" ? this.popup : this.profile.style)[el.dataset.imgkey || "image"];
       return this.changed();
     }
     if (!act) return;
@@ -1758,8 +1835,18 @@ class DashPanel extends HTMLElement {
         return this.changed();
       case "auto-format":
         this.snap();
-        delete this.page.layout[this.format];
+        delete this.page.layout?.[this.format];
+        delete this.page.window?.[this.format];
         return this.changed();
+      case "window-reset":
+        this.snap();
+        delete this.popup.window;
+        return this.changed();
+      case "popup-nocolor": {
+        this.snap();
+        delete this.popup[el.dataset.imgkey];
+        return this.changed();
+      }
       case "composer": this.composer = this.sel; this.lookPart = null; return this.render();
       case "look-close": this.composer = null; return this.render();
       case "look-reset":
@@ -1791,6 +1878,11 @@ class DashPanel extends HTMLElement {
   setField(path, raw) {
     const [scope, ...rest] = path.split(".");
     const value = raw.trim();
+    if (scope === "win") {
+      const rect = this.popupBox();
+      if (value !== "") rect[Number(rest[0])] = Number(value);
+      return this.setWindow(rect);
+    }
     if (scope === "pos") {
       const place = [...resolve(this.page, this.format).get(this.sel)];
       if (value !== "") place[Number(rest[0])] = Number(value);
@@ -1877,8 +1969,9 @@ class DashPanel extends HTMLElement {
         popup.id = wanted;
         widgetsOf(this.profile).forEach((w) => ALL_GESTURES.forEach(([g]) => { if (w[`${g}_action`]?.popup === old) w[`${g}_action`].popup = wanted; }));
         this.popupId = wanted;
-      } else if (["dim", "wake", "dock"].includes(key)) popup[key] = value === "1";
-      else if (key === "timeout") popup.timeout = Number(value);
+      } else if (["wake", "dock"].includes(key)) popup[key] = value === "1";
+      else if (["hide_title", "hide_close"].includes(key)) popup[key] = value === "0";
+      else if (["timeout", "bg_opacity", "radius", "padding", "veil", "title_size"].includes(key)) popup[key] = Number(value);
       else popup[key] = value;
       return;
     }
@@ -1965,6 +2058,7 @@ class DashPanel extends HTMLElement {
         this.snap();
         const key = el.dataset.imgkey || "image";
         if (image === "w") this.find(sel).w[key] = id;
+        else if (image === "popup") this.popup[key] = id;
         else (this.profile.style ||= {})[key] = id;
         this.changed();
       });

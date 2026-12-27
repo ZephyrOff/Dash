@@ -51,3 +51,20 @@ export function resolve(page, format) {
   }
   return out;
 }
+
+/** Fenêtre d'un popup en % de l'écran [gauche, haut, largeur, hauteur] ; rien si elle suit sa position prédéfinie. */
+export function popupRect(popup, format) {
+  const own = popup.window?.[format];
+  if (own) return own;
+  const base = popup.window?.landscape;
+  if (!base) return null;
+  const [, y, w, h] = base;
+  const width = format === "phone" ? 100 : Math.max(w, 80);
+  return [(100 - width) / 2, y, width, h];
+}
+
+export const fitRect = ([x, y, w, h]) => {
+  const tenth = (v) => Math.round(v * 10) / 10;
+  const width = Math.max(10, Math.min(100, w)), height = Math.max(10, Math.min(100, h));
+  return [tenth(Math.max(0, Math.min(100 - width, x))), tenth(Math.max(0, Math.min(100 - height, y))), tenth(width), tenth(height)];
+};

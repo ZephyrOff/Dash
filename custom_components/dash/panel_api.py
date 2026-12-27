@@ -223,6 +223,12 @@ PAGE = vol.Schema(
         vol.Optional("layout"): {vol.Optional(f): {ID: PLACE} for f in ("landscape", "portrait", "phone")},
     }
 )
+def _percent(low: int):
+    return vol.All(vol.Coerce(float), vol.Range(min=low, max=100))
+
+
+WINDOW = vol.ExactSequence([_percent(0), _percent(0), _percent(10), _percent(10)])
+
 # un popup : une page flottante avec ses propres colonnes
 POPUP = vol.Schema(
     {
@@ -236,6 +242,26 @@ POPUP = vol.Schema(
         vol.Optional("wake"): bool,
         vol.Optional("dock"): bool,
         vol.Optional("trigger"): {vol.Optional("entity"): ENTITY, vol.Optional("state"): TEXT},
+        # placement libre à l'intérieur, comme une page
+        vol.Optional("free"): bool,
+        vol.Optional("layout"): {vol.Optional(f): {ID: PLACE} for f in ("landscape", "portrait", "phone")},
+        # fenêtre : [gauche, haut, largeur, hauteur] en pourcentage de l'écran
+        vol.Optional("window"): {vol.Optional(f): WINDOW for f in ("landscape", "portrait", "phone")},
+        vol.Optional("bg"): COLOR,
+        vol.Optional("bg_opacity"): vol.All(int, vol.Range(min=0, max=100)),
+        vol.Optional("radius"): vol.All(int, vol.Range(min=0, max=60)),
+        vol.Optional("border"): COLOR,
+        vol.Optional("veil"): vol.All(int, vol.Range(min=0, max=95)),
+        vol.Optional("padding"): vol.All(int, vol.Range(min=0, max=60)),
+        vol.Optional("hide_title"): bool,
+        vol.Optional("hide_close"): bool,
+        vol.Optional("title_size"): vol.All(int, vol.Range(min=10, max=48)),
+        vol.Optional("title_color"): COLOR,
+        vol.Optional("card_image"): IMAGE,
+        vol.Optional("card_image_fit"): vol.In(["cover", "contain", "fill", "none"]),
+        **{vol.Optional(k): vol.All(int, vol.Range(min=0, max=100)) for k in ("card_image_x", "card_image_y", "card_image_opacity")},
+        vol.Optional("card_image_zoom"): vol.All(int, vol.Range(min=25, max=400)),
+        vol.Optional("card_image_shade"): vol.All(int, vol.Range(min=0, max=90)),
     }
 )
 PROFILE = vol.Schema(

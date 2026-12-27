@@ -311,11 +311,30 @@ class Dashboard(
     /** Page flottante : voile, puis un panneau avec ses propres colonnes. */
     fun popupView(popup: JSONObject, close: () -> Unit): View {
         val position = popup.optString("position", "bottom")
-        val overlay = FrameLayout(context)
-        if (popup.optBoolean("dim", true)) overlay.setBackgroundColor(0x99000000.toInt())
+        // fenêtre libre : taille et place en pourcentage de l'écran, calculées à la mesure
+        val rect = Grid.popupRect(popup, format())
+        var window: View? = null
+        val overlay = object : FrameLayout(context) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                val view = window
+                if (rect != null && view != null) {
+                    val width = MeasureSpec.getSize(widthSpec)
+                    val height = MeasureSpec.getSize(heightSpec)
+                    (view.layoutParams as FrameLayout.LayoutParams).apply {
+                        this.width = (width * rect[2] / 100).toInt()
+                        this.height = (height * rect[3] / 100).toInt()
+                        leftMargin = (width * rect[0] / 100).toInt()
+                        topMargin = (height * rect[1] / 100).toInt()
+                    }
+                }
+                super.onMeasure(widthSpec, heightSpec)
+            }
+        }
+        val veil = popup.optInt("veil", if (popup.optBoolean("dim", true)) 60 else 0)
+        if (veil > 0) overlay.setBackgroundColor(Color.argb(veil * 255 / 100, 0, 0, 0))
         overlay.setOnClickListener { close() }
 
-        val tall = position == "right" || position == "full"
+        val tall = rect != null || position == "right" || position == "full"
         val box = object : LinearLayout(context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) = super.onMeasure(
                 widthSpec,
@@ -324,50 +343,80 @@ class Dashboard(
         }
         box.orientation = LinearLayout.VERTICAL
         box.isClickable = true
-        val pad = context.dp(if (activity.resources.displayMetrics.widthPixels < context.dp(420)) 12 else 16)
+        val pad = context.dp(if (popup.has("padding")) popup.optInt("padding") else if (activity.resources.displayMetrics.widthPixels < context.dp(420)) 12 else 16)
         box.setPadding(pad, pad, pad, pad)
         val tone = mapOf("custom" to "bg_color", "halo" to "halo_base")[style.optString("bg")]?.let { style.optString(it) }.orEmpty()
-        val fill = alpha(parseColor(tone, 0xFF181224.toInt()), 242)
-        val corner = if (position == "full") 0f else context.dp(28).toFloat()
+        val own = popup.optString("bg").ifEmpty { tone }
+        val fill = alpha(parseColor(own, 0xFF181224.toInt()), popup.optInt("bg_opacity", 95) * 255 / 100)
+        val corner = if (popup.has("radius")) context.dp(popup.optInt("radius")).toFloat()
+            else if (rect == null && position == "full") 0f else context.dp(28).toFloat()
         box.background = surface(fill, corner).apply {
-            if (position == "bottom") cornerRadii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
-            if (position == "right") cornerRadii = floatArrayOf(corner, corner, 0f, 0f, 0f, 0f, corner, corner)
+            if (rect == null && position == "bottom") cornerRadii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
+            if (rect == null && position == "right") cornerRadii = floatArrayOf(corner, corner, 0f, 0f, 0f, 0f, corner, corner)
+            val line = popup.optString("border")
+            if (line.isNotEmpty()) setStroke(context.dp(1), parseColor(line, Color.WHITE))
         }
+        // image de fond de la fenêtre, avec les mêmes réglages que celle d'une carte
+        if (popup.optString("card_image").isNotEmpty()) cardImage(box, popup, true, corner)
 
         val head = context.row()
-        head.addView(Mdi.view(context, popup.optString("icon").ifEmpty { "dock-window" }, 22))
-        head.addView(context.text(popup.optString("name"), 17, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = context.dp(12) })
-        val cross = Mdi.view(context, "close", 22).apply {
-            background = round(0x14FFFFFF, context.dp(99).toFloat())
-            setOnClickListener { close() }
+        val titled = !popup.optBoolean("hide_title")
+        val closable = !popup.optBoolean("hide_close")
+        if (titled) {
+            head.addView(Mdi.view(context, popup.optString("icon").ifEmpty { "dock-window" }, 22))
+            head.addView(context.text(popup.optString("name"), popup.optInt("title_size", 17), bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = context.dp(12) })
+        } else head.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+        if (closable) {
+            val cross = Mdi.view(context, "close", 22).apply {
+                background = round(0x14FFFFFF, context.dp(99).toFloat())
+                setOnClickListener { close() }
+            }
+            head.addView(cross, LinearLayout.LayoutParams(context.dp(40), context.dp(40)))
         }
-        head.addView(cross, LinearLayout.LayoutParams(context.dp(40), context.dp(40)))
         tint(head)
-        box.addView(head, MATCH_PARENT, WRAP_CONTENT)
+        val color = popup.optString("title_color")
+        if (titled && color.isNotEmpty()) (head.getChildAt(1) as TextView).apply { setTextColor(parseColor(color, Color.WHITE)); tag = KEEP }
+        if (titled || closable) box.addView(head, MATCH_PARENT, WRAP_CONTENT)
 
-        val cols = popup.getJSONArray("cols")
-        val narrow = activity.resources.displayMetrics.widthPixels < context.dp(600)
-        val line = if (narrow) context.column() else context.row().apply { gravity = Gravity.TOP; isBaselineAligned = false }
-        for (c in 0 until cols.length()) {
-            val flow = Flow(context)
-            cols.getJSONArray(c).objects().forEach { add(flow, it, false) }
-            line.addView(flow, if (narrow) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = if (c == 0) 0 else context.dp(14) }
-                else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = if (c == 0) 0 else context.dp(14) })
+        val screen = activity.resources.displayMetrics.widthPixels
+        val content: View
+        if (popup.optBoolean("free")) {
+            content = board(popup)
+        } else {
+            val cols = popup.getJSONArray("cols")
+            val narrow = (if (rect != null) (screen * rect[2] / 100).toInt() else screen) < context.dp(600)
+            val line = if (narrow) context.column() else context.row().apply { gravity = Gravity.TOP; isBaselineAligned = false }
+            for (c in 0 until cols.length()) {
+                val flow = Flow(context)
+                cols.getJSONArray(c).objects().forEach { add(flow, it, false) }
+                line.addView(flow, if (narrow) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = if (c == 0) 0 else context.dp(14) }
+                    else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = if (c == 0) 0 else context.dp(14) })
+            }
+            content = line
         }
         val scroll = ScrollView(context)
         scroll.isVerticalScrollBarEnabled = false
-        scroll.addView(line)
-        box.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+        scroll.addView(content)
+        val gap = if (titled || closable) context.dp(12) else 0
+        // en placement libre, la grille déborde de 4,5 dp pour que les cartes s'alignent sur le titre
+        val out = if (popup.optBoolean("free")) -context.dp(9) / 2 else 0
+        box.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, if (rect != null) 0 else WRAP_CONTENT, if (rect != null) 1f else 0f).apply {
+            topMargin = gap
+            leftMargin = out
+            rightMargin = out
+        })
 
-        val screen = activity.resources.displayMetrics.widthPixels
+        val cols = popup.getJSONArray("cols").length()
         val width = if (position == "full") MATCH_PARENT
-            else minOf(screen - context.dp(32), context.dp(cols.length() * 380 + (cols.length() - 1) * 14 + 32))
-        overlay.addView(box, FrameLayout.LayoutParams(width, if (tall) MATCH_PARENT else WRAP_CONTENT, when (position) {
-            "right" -> Gravity.END
-            "center" -> Gravity.CENTER
-            "full" -> Gravity.FILL
-            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        }))
+            else minOf(screen - context.dp(32), context.dp(cols * 380 + (cols - 1) * 14 + 32))
+        window = box
+        overlay.addView(box, if (rect != null) FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT)
+            else FrameLayout.LayoutParams(width, if (tall) MATCH_PARENT else WRAP_CONTENT, when (position) {
+                "right" -> Gravity.END
+                "center" -> Gravity.CENTER
+                "full" -> Gravity.FILL
+                else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            }))
         return overlay
     }
 
@@ -397,8 +446,17 @@ class Dashboard(
 
     private fun free(page: JSONObject): View {
         val edge = context.dp(page.optInt("margin", 22))
-        val board = Board(context) { ids -> ids.any { it in expanded } }
+        val board = board(page)
         board.setPadding(if (navMode == "left") context.dp(88) else edge, context.dp(if (navMode == "top") 92 else 20), edge, context.dp(if (navMode == "bottom") 100 else 40))
+        val scroll = ScrollView(context)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.isFillViewport = true
+        scroll.addView(board)
+        return scroll
+    }
+
+    private fun board(page: JSONObject): Board {
+        val board = Board(context) { ids -> ids.any { it in expanded } }
         val places = Grid.resolve(page, format())
         val cols = page.getJSONArray("cols")
         freeform = true
@@ -415,11 +473,7 @@ class Dashboard(
             board.addView(view, Board.Spot(place, ids))
         }
         freeform = false
-        val scroll = ScrollView(context)
-        scroll.isVerticalScrollBarEnabled = false
-        scroll.isFillViewport = true
-        scroll.addView(board)
-        return scroll
+        return board
     }
 
     /** Dans une case plus haute que lui, le contenu d'une carte se centre. */
@@ -587,13 +641,13 @@ class Dashboard(
     }
 
     /** Image de fond d'une carte : celle du widget, sinon celle du thème pour les cartes de premier niveau. */
-    private fun cardImage(view: View, widget: JSONObject, inGroup: Boolean) {
-        if (widget.getString("type") == "banner") return
+    private fun cardImage(view: View, widget: JSONObject, inGroup: Boolean, edge: Float? = null) {
+        if (widget.optString("type") == "banner") return
         val id = widget.optString("card_image").ifEmpty { if (inGroup) "" else style.optString("card_image") }
         val base = view.background ?: return
         if (id.isEmpty()) return
         val source = if (widget.optString("card_image").isNotEmpty()) widget else style
-        val corner = if (widget.has("radius")) context.dp(widget.optInt("radius")).toFloat() else radius
+        val corner = edge ?: if (widget.has("radius")) context.dp(widget.optInt("radius")).toFloat() else radius
         actions.image(id) { bitmap ->
             val fill = CardImage(bitmap, source.optString("card_image_fit", "cover"), source.optInt("card_image_x", 50) / 100f,
                 source.optInt("card_image_y", 50) / 100f, source.optInt("card_image_zoom", 100) / 100f,

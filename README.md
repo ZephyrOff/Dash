@@ -58,6 +58,12 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.9.9
+
+- **Popups en placement libre** : les cartes s'y posent et s'y redimensionnent comme sur une page. Les nouveaux popups le sont d'office ; les anciens se convertissent avec « Passer en placement libre ».
+- **Fenêtre du popup** : position et taille libres, par format d'écran (à la souris dans l'aperçu ou en pourcentages).
+- **Habillage** : couleur, opacité, arrondi, bordure, marge intérieure, assombrissement, image de fond, titre et bouton fermer (taille, couleur, masquage).
+
 ## Nouveau en 0.9.8
 
 - **Panneau revu** : pages et popups dans une liste à gauche, réglages de colonnes sous « Mise en page », actions du profil sous « ⋯ Profil », interrupteurs et boutons groupés.

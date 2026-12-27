@@ -37,6 +37,16 @@ object Grid {
         return Place(0, bottom, w, h)
     }
 
+    /** Fenêtre d'un popup en % de l'écran [gauche, haut, largeur, hauteur] ; rien si elle suit sa position prédéfinie. */
+    fun popupRect(popup: JSONObject, format: String): FloatArray? {
+        val window = popup.optJSONObject("window") ?: return null
+        fun read(a: org.json.JSONArray) = FloatArray(4) { a.getDouble(it).toFloat() }
+        window.optJSONArray(format)?.let { return read(it) }
+        val base = window.optJSONArray("landscape")?.let { read(it) } ?: return null
+        val width = if (format == "phone") 100f else maxOf(base[2], 80f)
+        return floatArrayOf((100 - width) / 2, base[1], width, base[3])
+    }
+
     /** Position de chaque widget : celle enregistrée pour ce format, sinon calculée. */
     fun resolve(page: JSONObject, format: String): LinkedHashMap<String, Place> {
         val cols = page.getJSONArray("cols")

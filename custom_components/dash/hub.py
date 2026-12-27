@@ -95,6 +95,7 @@ def widget_images(profile: dict) -> set[str]:
     images = {w.get("image") for w in iter_widgets(profile)}
     images |= {w.get("card_image") for w in iter_widgets(profile)}
     images |= {profile.get("style", {}).get("image"), profile.get("style", {}).get("card_image")}
+    images |= {p.get("card_image") for p in profile.get("popups", [])}
     return {i for i in images if i}
 
 

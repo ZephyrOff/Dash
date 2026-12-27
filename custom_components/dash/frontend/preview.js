@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, resolve } from "./grid.js?v=0.9.8";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.9.8";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.9.9";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.9.9";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -582,17 +582,49 @@ export function background(style, image) {
   return [...spots.map(([x, y, r, c]) => `radial-gradient(circle ${r * 100}cqw at ${x * 100}% ${y * 100}%,${c},transparent 70%)`).reverse(), base].join(",");
 }
 
+/** Cartes d'une page ou d'un popup en placement libre ; le widget remplit sa case. */
+function boardHTML(page, ctx, least) {
+  const places = resolve(page, ctx.format || "landscape");
+  const rows = [...places.values()].reduce((m, p) => Math.max(m, p[1] + p[3]), least);
+  return `<div class="board" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
+    const [x, y, cw, ch] = places.get(w.id);
+    const handle = w.id === ctx.selected ? `<span class="grip" data-grip="${esc(w.id)}" title="Redimensionner"></span>` : "";
+    return `<div class="cell" data-cell="${esc(w.id)}" style="left:${(x / COLS) * 100}%;top:${y * ROW}px;width:${(cw / COLS) * 100}%;height:${ch * ROW}px">${widget({ ...w, span: 12, margin_top: 0, margin_bottom: 0 }, ctx)}${handle}</div>`;
+  }).join("")}</div>`;
+}
+
 /** Popup dessiné par-dessus la page : mêmes règles de taille que l'application. */
 function popupHTML(popup, width, ctx) {
   const count = popup.cols.length;
   const position = popup.position || "bottom";
   const size = position === "full" ? width : Math.min(width - 32, count * 380 + (count - 1) * 14 + 32);
   const style = ctx.theme;
-  const fill = (style.bg === "custom" && style.bg_color) || (style.bg === "halo" && style.halo_base) || "#181224";
-  return `<div class="veil ${position}" style="background:${popup.dim === false ? "transparent" : "#0009"}">
-    <div class="popup" style="width:${size}px;background:${rgba(fill, 0.95)}">
-      <div class="phead">${icon(popup.icon || "dock-window")}<b>${esc(popup.name)}</b><span class="x">${icon("close")}</span></div>
-      <div class="pcols">${popup.cols.map((col, c) => `<div class="col"><div class="flow" data-zone="c${c}">${col.map((w) => widget(w, ctx)).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`).join("")}</div>
+  const fill = popup.bg || (style.bg === "custom" && style.bg_color) || (style.bg === "halo" && style.halo_base) || "#181224";
+  const rect = popupRect(popup, ctx.format || "landscape");
+  const veil = popup.veil ?? (popup.dim === false ? 0 : 60);
+  const look = [`background:${rgba(fill, (popup.bg_opacity ?? 95) / 100)}`, `padding:${popup.padding ?? 16}px`];
+  if (rect) look.push(`position:absolute;left:${rect[0]}%;top:${rect[1]}%;width:${rect[2]}%;height:${rect[3]}%;max-height:none`);
+  else look.push(`width:${size}px`);
+  if (popup.radius !== undefined) look.push(`border-radius:${popup.radius}px`);
+  if (popup.border) look.push(`border:1px solid ${popup.border}`);
+  const pic = popup.card_image ? ctx.image(popup.card_image) : "";
+  if (pic) {
+    const sizes = { cover: "cover", contain: "contain", fill: "100% 100%", none: "auto" };
+    look.push(`--cimg:url('${pic}')`, `--csize:${sizes[popup.card_image_fit] || "cover"}`, `--cpos:${popup.card_image_x ?? 50}% ${popup.card_image_y ?? 50}%`,
+      `--czoom:${(popup.card_image_zoom ?? 100) / 100}`, `--cop:${(popup.card_image_opacity ?? 100) / 100}`, `--cshade:${(popup.card_image_shade ?? 0) / 100}`);
+  }
+  const title = popup.hide_title ? "" : `${icon(popup.icon || "dock-window")}<b style="${popup.title_size ? `font-size:${popup.title_size}px;` : ""}${popup.title_color ? `color:${popup.title_color}` : ""}">${esc(popup.name)}</b>`;
+  const cross = popup.hide_close ? "" : `<span class="x">${icon("close")}</span>`;
+  const body = popup.free
+    ? `<div class="pfree">${boardHTML(popup, ctx, popup.cols.flat().length ? 0 : 20)}</div>`
+    : `<div class="pcols">${popup.cols.map((col, c) => `<div class="col"><div class="flow" data-zone="c${c}">${col.map((w) => widget(w, ctx)).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`).join("")}</div>`;
+  // poignées de l'éditeur : déplacer par la barre du haut, redimensionner par le coin
+  return `<div class="veil ${rect ? "custom" : position}" style="background:rgba(0,0,0,${veil / 100})">
+    <div class="popup ${pic ? "pimg" : ""}" style="${look.join(";")}">
+      <span class="pmove" data-pwin="move" title="Déplacer le popup">${icon("cursor-move")}</span>
+      ${title || cross ? `<div class="phead" data-pwin="move">${title || "<b></b>"}${cross}</div>` : ""}
+      ${body}
+      <span class="pgrip" data-pwin="size" title="Redimensionner le popup"></span>
     </div></div>`;
 }
 
@@ -633,13 +665,7 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
     .join("")}</div>`;
   if (page.free) {
     // placement libre : chaque carte à sa position ; le widget remplit sa case, sans largeur ni marges propres
-    const places = resolve(page, ctx.format || "landscape");
-    const rows = [...places.values()].reduce((m, p) => Math.max(m, p[1] + p[3]), 0);
-    body = `<div class="cols" style="padding:0 ${edge}px 0 ${left}px"><div class="freeform" style="padding:${top}px 0 ${bottom}px"><div class="board" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
-      const [x, y, cw, ch] = places.get(w.id);
-      const handle = w.id === ctx.selected ? `<span class="grip" data-grip="${esc(w.id)}" title="Redimensionner"></span>` : "";
-      return `<div class="cell" data-cell="${esc(w.id)}" style="left:${(x / COLS) * 100}%;top:${y * ROW}px;width:${(cw / COLS) * 100}%;height:${ch * ROW}px">${widget({ ...w, span: 12, margin_top: 0, margin_bottom: 0 }, ctx)}${handle}</div>`;
-    }).join("")}</div></div></div>`;
+    body = `<div class="cols" style="padding:0 ${edge}px 0 ${left}px"><div class="freeform" style="padding:${top}px 0 ${bottom}px">${boardHTML(page, ctx, 0)}</div></div>`;
   }
 
   return `<div class="screen" style="width:${width}px;height:${height}px">
@@ -792,7 +818,17 @@ export const PREVIEW_CSS = `
 .screen .veil.bottom .popup{border-radius:28px 28px 0 0}
 .screen .veil.right .popup{max-height:none;border-radius:28px 0 0 28px}
 .screen .veil.full .popup{height:100%;max-height:none;border-radius:0}
-.screen .phead{display:flex;align-items:center;gap:12px;font-size:17px}
+.screen .popup{position:relative}
+.screen .popup.pimg{isolation:isolate}
+.screen .popup.pimg::before,.screen .popup.pimg::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
+.screen .popup.pimg::before{background:var(--cimg) var(--cpos)/var(--csize) no-repeat;opacity:var(--cop);clip-path:inset(0 round 28px)}
+.screen .popup.pimg::after{background:rgba(0,0,0,var(--cshade))}
+.screen .veil.custom{display:block}
+.screen .pfree{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;margin:0 -4.5px}
+.screen .pmove,.screen .pgrip{position:absolute;z-index:6;touch-action:none;background:#fff;border:4px solid #4aa8ff;box-sizing:border-box;border-radius:50%}
+.screen .pmove{left:-4px;top:-4px;width:28px;height:28px;cursor:move;color:#1b6fc0;display:flex;align-items:center;justify-content:center;--mdc-icon-size:16px}
+.screen .pgrip{right:-4px;bottom:-4px;width:24px;height:24px;cursor:nwse-resize}
+.screen .phead{display:flex;align-items:center;gap:12px;font-size:17px;cursor:move;touch-action:none}
 .screen .phead b{flex:1}
 .screen .phead .x{width:40px;height:40px;border-radius:50%;background:#ffffff14;display:flex;align-items:center;justify-content:center}
 .screen .pcols{display:flex;gap:14px;align-items:flex-start;min-height:0;overflow-y:auto;scrollbar-width:none}
