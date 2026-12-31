@@ -464,6 +464,90 @@ class MainActivity : Activity(), Link.Listener, Actions {
         if (!link.send(message)) toast("Hors ligne : commande non envoyée.")
     }
 
+    /* ---------- clavier de la Shield (SRC) ---------- */
+    private var keyboardOpen = ""
+
+    override fun keyboard(widget: JSONObject, auto: Boolean) {
+        if (widget.optString("perm") == "read") return toast("Lecture seule sur cette tablette.")
+        // un code PIN se demande une fois, à l'ouverture ; jamais pour une ouverture automatique
+        if (widget.optString("perm") != "pin") typing(widget, null)
+        else if (!auto) askPin { typing(widget, it) }
+    }
+
+    override fun keyboardClose(widget: JSONObject) {
+        if (keyboardOpen == widget.getString("id")) closeSheet()
+    }
+
+    private fun typing(widget: JSONObject, pin: String?) {
+        val entity = widget.optString("entity")
+        fun attributes() = states[entity]?.optJSONObject("a") ?: JSONObject()
+        val secret = attributes().optBoolean("keyboard_password")
+        val field = android.widget.EditText(this)
+        field.setSingleLine()
+        field.setTextColor(Color.WHITE)
+        field.setHintTextColor(0x80FFFFFF.toInt())
+        field.hint = "Champ de saisie de la TV"
+        field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        field.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            (if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        field.filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+        field.setText(attributes().optString("keyboard_text"))
+        field.setSelection(field.text.length)
+
+        var sent = field.text.toString()
+        var typedAt = 0L
+        var following = false
+        // ce qui a changé part après une courte pause, dans l'ordre : le serveur traite les commandes une à une
+        val push = Runnable {
+            val value = field.text.toString()
+            if (value != sent) {
+                send(widget, "text", JSONObject().put("text", value).put("previous", sent), pin)
+                sent = value
+            }
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (following) return
+                typedAt = System.currentTimeMillis()
+                main.removeCallbacks(push)
+                main.postDelayed(push, 300)
+            }
+        })
+        fun submit() {
+            main.removeCallbacks(push)
+            push.run()
+            send(widget, "submit", JSONObject(), pin)
+            closeSheet()
+        }
+        field.setOnEditorActionListener { _, _, _ -> submit(); true }
+
+        openSheet("Clavier de la Shield") { box ->
+            box.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+            val line = row().apply { gravity = Gravity.CENTER }
+            line.addView(chip("Vider") { field.setText("") })
+            line.addView(chip("Valider") { submit() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(12) })
+            box.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+        }
+        keyboardOpen = widget.getString("id")
+        sheetEntity = entity
+        // suit ce qui est tapé à la télécommande, sans écraser une saisie en cours ici
+        sheetUpdate = {
+            val now = attributes()
+            val text = now.optString("keyboard_text")
+            if (now.optBoolean("keyboard_active") && !secret && System.currentTimeMillis() - typedAt > 1500 && text != field.text.toString()) {
+                following = true
+                field.setText(text)
+                field.setSelection(field.text.length)
+                following = false
+                sent = text
+            }
+        }
+        field.requestFocus()
+        field.postDelayed({ getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, 0) }, 150)
+    }
+
     /* ---------- gestes ---------- */
     override fun gesture(widget: JSONObject, gesture: String) {
         val config = widget.optJSONObject("${gesture}_action")
@@ -734,6 +818,10 @@ class MainActivity : Activity(), Link.Listener, Actions {
     }
 
     internal fun closeSheet() {
+        if (keyboardOpen.isNotEmpty()) {
+            keyboardOpen = ""
+            sheet?.windowToken?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
+        }
         sheet?.let { root.removeView(it) }
         sheet = null
         sheetUpdate = null

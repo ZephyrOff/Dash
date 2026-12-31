@@ -5,7 +5,7 @@ export const ROW = 8;
 export const FORMATS = [["landscape", "Horizontale"], ["portrait", "Verticale"], ["phone", "Téléphone"]];
 
 // taille d'un widget qu'on ajoute : [largeur en cases, hauteur en pas]
-const HEIGHTS = { clock: 14, date: 8, pill: 6, title: 6, banner: 10, sensor: 18, camera: 28, media: 44, remote: 40, light: 14, strip: 14,
+const HEIGHTS = { clock: 14, date: 8, pill: 6, title: 6, banner: 10, sensor: 18, camera: 28, media: 44, remote: 40, src_nav: 36, src_keyboard: 10, src_player: 24, light: 14, strip: 14,
   toggle: 10, shortcut: 12, app: 12, source: 12, scene: 12, cover: 16, weather: 24, calendar: 36, agenda: 24, alarm: 30, historygraph: 24, room: 16 };
 const NARROW = ["shortcut", "app", "source", "scene", "pill"];
 

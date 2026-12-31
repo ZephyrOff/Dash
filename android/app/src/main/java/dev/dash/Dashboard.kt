@@ -75,6 +75,10 @@ interface Actions {
     /** Réglage d'une lumière pendant le geste : action "on" avec une valeur, ou "off". */
     fun live(widget: JSONObject, action: String, data: JSONObject = JSONObject(), released: Boolean = false)
     fun popup(id: String)
+    /** Clavier de la Shield (SRC) ; `auto` quand c'est la TV qui a ouvert un champ de saisie. */
+    fun keyboard(widget: JSONObject, auto: Boolean = false)
+    /** Le champ de la TV s'est fermé : le clavier ouvert tout seul se referme. */
+    fun keyboardClose(widget: JSONObject)
     fun image(id: String, done: (Bitmap) -> Unit)
     fun picture(widget: JSONObject, entity: String, done: (Bitmap) -> Unit)
     fun history(widget: JSONObject, entity: String, done: (List<Float>) -> Unit)

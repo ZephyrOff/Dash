@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+from datetime import datetime
 import hmac
 import secrets
 import ssl
@@ -210,6 +211,8 @@ class Hub:
         attrs = {}
         for key in ATTRIBUTES:
             if (value := state.attributes.get(key)) is not None:
+                if isinstance(value, datetime):
+                    value = value.timestamp()
                 attrs[key] = list(value) if isinstance(value, (list, tuple, set)) else value
         return {"s": state.state, "a": attrs, "c": int(state.last_changed.timestamp())}
 

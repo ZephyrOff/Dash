@@ -219,6 +219,33 @@ def _gesture(hass: HomeAssistant, widget: dict, data: dict) -> list[Call]:
     return [(domain, name, payload)]
 
 
+SRC = "shield_remote_center"
+MAX_TYPED = 500
+
+
+def _keyboard(entity: str, state, action: str, data: dict) -> list:
+    """Clavier de la Shield (intégration SRC) : la tablette donne le texte saisi et celui déjà envoyé."""
+    target = {"entity_id": entity}
+    if action == "submit":
+        return [(SRC, "submit_text", target)]
+    text, previous = data.get("text"), data.get("previous", "")
+    if action != "text" or not isinstance(text, str) or not isinstance(previous, str) or max(len(text), len(previous)) > MAX_TYPED:
+        raise ActionError("forbidden")
+    # un champ de saisie est ouvert sur la TV : on remplace son contenu
+    if state.attributes.get("keyboard_active"):
+        return [(SRC, "send_text", {**target, "text": text, "replace": True})]
+    # sinon on efface puis on tape, comme avec une télécommande
+    same = 0
+    while same < min(len(text), len(previous)) and text[same] == previous[same]:
+        same += 1
+    calls = []
+    if len(previous) > same:
+        calls.append((SRC, "delete_text", {**target, "count": len(previous) - same}))
+    if len(text) > same:
+        calls.append((SRC, "send_text", {**target, "text": text[same:]}))
+    return calls
+
+
 def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> list[Call]:
     """Liste des services à appeler, avec des valeurs bornées et des cibles imposées."""
     if action == "gesture":
@@ -309,7 +336,9 @@ def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> l
             return [_toggle(data["entity"])]
         if action == "floor":
             return _option(hass, widget.get("floor_entity"), data.get("option"))
-    if kind == "media":
+    if kind == "src_keyboard":
+        return _keyboard(entity, state, action, data)
+    if kind in ("media", "src_player"):
         simple = {"play_pause": "media_play_pause", "previous": "media_previous_track", "next": "media_next_track"}
         if action in simple:
             return [("media_player", simple[action], target)]
@@ -322,8 +351,12 @@ def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> l
             return [("media_player", "volume_set", {**target, "volume_level": _number(data, "volume", 0, 100) / 100})]
         if action == "source" and data.get("source") in state.attributes.get("source_list", []):
             return [("media_player", "select_source", {**target, "source": data["source"]})]
-    if kind == "remote" and action == "key" and data.get("command") in REMOTE_COMMANDS:
-        return [("remote", "send_command", {**target, "command": data["command"]})]
+    if kind in ("remote", "src_nav") and action == "key" and data.get("command") in REMOTE_COMMANDS:
+        press = {**target, "command": data["command"]}
+        # appui long : la touche reste enfoncée le temps que la Shield le reconnaisse
+        if data.get("hold") is True and kind == "src_nav" and widget.get("long_press", True):
+            press["hold_secs"] = 0.8
+        return [("remote", "send_command", press)]
     if kind == "app" and action == "launch" and widget.get("activity"):
         if domain == "remote":
             return [("remote", "turn_on", {**target, "activity": widget["activity"]})]

@@ -67,7 +67,9 @@ internal fun Dashboard.build(widget: JSONObject, inGroup: Boolean): View? = when
     "plug" -> plug(widget, inGroup)
     "vacuum" -> vacuum(widget, inGroup)
     "media" -> media(widget, inGroup)
-    "remote" -> remote(widget, inGroup)
+    "remote", "src_nav" -> remote(widget, inGroup)
+    "src_keyboard" -> srcKeyboard(widget, inGroup)
+    "src_player" -> srcPlayer(widget, inGroup)
     "time" -> time(widget, inGroup)
     "date" -> date(widget, inGroup)
     "calendar" -> calendar(widget, inGroup)
@@ -1102,6 +1104,11 @@ private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
     fun key(icon: String, command: String, size: Int) = Mdi.view(context, icon, sized(widget, size)).apply {
         dressed(this, context.dp(20).toFloat(), 0x12FFFFFF)
         setOnClickListener { press(command) }
+        // appui long sur la navigation SRC : la touche reste enfoncée côté Shield
+        if (widget.getString("type") == "src_nav" && widget.optBoolean("long_press", true) && command.startsWith("DPAD_")) setOnLongClickListener {
+            actions.send(widget, "key", JSONObject().put("command", command).put("hold", true))
+            true
+        }
     }
     when (widget.optString("remote_nav", "arrows")) {
         "arrows" -> listOf(
@@ -1124,6 +1131,94 @@ private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
         keys.forEach { (command, icon) -> line.addView(square(icon, sized(widget, 34)) { press(command) }) }
         box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(if (index == 0) 8 else 6) })
     }
+    return box
+}
+
+private fun Dashboard.srcKeyboard(widget: JSONObject, inGroup: Boolean): View {
+    val box = card(inGroup)
+    box.gravity = Gravity.CENTER
+    val button = pillButton(widget, "⌨  " + widget.optString("name").ifEmpty { "Clavier de la Shield" }) { actions.keyboard(widget) }
+    box.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, context.dp(sized(widget, 48))))
+    button.gravity = Gravity.CENTER
+    var was: Boolean? = null
+    var opened = false
+    watch(listOf(widget.optString("entity"))) {
+        val active = state(widget.optString("entity")).attrs.optBoolean("keyboard_active")
+        if (widget.optBoolean("auto_open")) {
+            if (active && was == false) { actions.keyboard(widget, true); opened = true }
+            else if (!active && opened) { actions.keyboardClose(widget); opened = false }
+        }
+        was = active
+    }
+    return box
+}
+
+private fun Dashboard.srcPlayer(widget: JSONObject, inGroup: Boolean): View {
+    val box = card(inGroup)
+    box.setPadding(context.dp(16), context.dp(16), context.dp(16), context.dp(16))
+    val entity = widget.optString("entity")
+    var art: ImageView? = null
+    var holder: View? = null
+    if (widget.optBoolean("art", true)) {
+        val frame = Ratio(context, 9f / 16f, context.dp(360))
+        art = picture(context.dp(14).toFloat()).apply { background = null }
+        frame.addView(art, MATCH_PARENT, MATCH_PARENT)
+        box.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = context.dp(10) })
+        holder = frame
+    }
+    val title = context.text("", 17, bold = true).apply { gravity = Gravity.CENTER }
+    val under = context.text("", 13, SOFT).apply { gravity = Gravity.CENTER }
+    box.addView(title, MATCH_PARENT, WRAP_CONTENT)
+    box.addView(under, MATCH_PARENT, WRAP_CONTENT)
+
+    val done = View(context).apply { background = round(skin.slider ?: accent, context.dp(3).toFloat()); pivotX = 0f; scaleX = 0f }
+    val bar = android.widget.FrameLayout(context).apply { background = round(skin.track ?: 0x22FFFFFF, context.dp(3).toFloat()) }
+    bar.addView(done, MATCH_PARENT, MATCH_PARENT)
+    box.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, context.dp(6)).apply { topMargin = context.dp(10) })
+
+    val transport = context.row().apply { gravity = Gravity.CENTER; setPadding(0, context.dp(10), 0, 0) }
+    val previous = square("skip-previous", sized(widget, 40)) { actions.send(widget, "previous") }
+    val play = square("play", sized(widget, 52), true) { actions.send(widget, "play_pause") }
+    val next = square("skip-next", sized(widget, 40)) { actions.send(widget, "next") }
+    transport.addAll(previous, play, next)
+    box.addView(transport)
+
+    fun progress() {
+        val s = state(entity)
+        val duration = s.number("media_duration") ?: 0.0
+        var position = s.number("media_position")
+        val playing = s.state == "playing" || s.state == "paused"
+        bar.visibility = if (playing && duration > 0 && position != null) View.VISIBLE else View.GONE
+        if (bar.visibility == View.GONE || position == null) return
+        val since = s.number("media_position_updated_at")
+        if (s.state == "playing" && since != null) position += System.currentTimeMillis() / 1000.0 - since
+        done.scaleX = (position / duration).coerceIn(0.0, 1.0).toFloat()
+    }
+
+    var track = "?"
+    watch(listOf(entity)) {
+        val s = state(entity)
+        val playing = s.state == "playing" || s.state == "paused"
+        val name = label(widget, s)
+        title.text = if (playing) s.text("media_title").ifEmpty { s.text("app_name").ifEmpty { name } } else name
+        under.text = if (playing) listOf(s.text("media_artist"), if (s.text("media_title").isEmpty()) "" else s.text("app_name")).filter { it.isNotEmpty() }.joinToString(" · ")
+            else if (s.available) "Aucune lecture en cours" else "Indisponible"
+        val can = (s.number("supported_features") ?: 0.0).toInt()
+        previous.visibility = if (can and 16 != 0) View.VISIBLE else View.GONE
+        next.visibility = if (can and 32 != 0) View.VISIBLE else View.GONE
+        play.visibility = if (can and (16384 or 1) != 0) View.VISIBLE else View.GONE
+        Mdi.set(play, if (s.state == "playing") "pause" else "play")
+        transport.visibility = if (playing) View.VISIBLE else View.GONE
+        val now = s.text("media_title") + s.state
+        if (now != track) {
+            track = now
+            art?.setImageBitmap(null)
+            holder?.visibility = View.GONE
+            if (playing && art != null) actions.picture(widget, entity) { art.setImageBitmap(it); holder?.visibility = View.VISIBLE }
+        }
+        progress()
+    }
+    every(1000) { progress() }
     return box
 }
 

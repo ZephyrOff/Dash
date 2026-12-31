@@ -16,7 +16,7 @@ object Grid {
 
     private val heights = mapOf(
         "clock" to 14, "date" to 8, "pill" to 6, "title" to 6, "banner" to 10, "sensor" to 18, "camera" to 28, "media" to 44,
-        "remote" to 40, "light" to 14, "strip" to 14, "toggle" to 10, "shortcut" to 12, "app" to 12, "source" to 12, "scene" to 12,
+        "remote" to 40, "src_nav" to 36, "src_keyboard" to 10, "src_player" to 24, "light" to 14, "strip" to 14, "toggle" to 10, "shortcut" to 12, "app" to 12, "source" to 12, "scene" to 12,
         "cover" to 16, "weather" to 24, "calendar" to 36, "agenda" to 24, "alarm" to 30, "historygraph" to 24, "room" to 16,
     )
     private val narrow = listOf("shortcut", "app", "source", "scene", "pill")

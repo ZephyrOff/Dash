@@ -144,6 +144,13 @@ export const TYPES = {
     ["art", "Pochette", "bool", true, (w) => w.media_mode !== "volume"], F.buttons] },
   remote: { n: "Télécommande", i: "remote-tv", cat: "Média", d: ["remote"], noIcon: true, f: [["remote_nav", "Navigation", "select", [["arrows", "Croix directionnelle"], ["pad", "Pavé tactile (glisser, toucher pour OK)"], ["none", "Aucune"]]],
     ["remote_keys", "Boutons affichés", "multi", REMOTE_KEYS.map(([command, , label]) => [command, label])], F.buttons] },
+  src_nav: { n: "Shield : navigation", i: "gamepad-circle", cat: "Shield (SRC)", d: ["remote"], noIcon: true, add: { span: 6, remote_keys: ["BACK", "HOME"] },
+    f: [["remote_nav", "Navigation", "select", [["arrows", "Flèches"], ["pad", "Trackpad (glisser, toucher pour OK)"]]], ["long_press", "Appui long sur les flèches et OK", "bool", true, (w) => w.remote_nav !== "pad"],
+      ["remote_keys", "Boutons sous la navigation", "multi", REMOTE_KEYS.map(([command, , label]) => [command, label])], F.buttons] },
+  src_keyboard: { n: "Shield : clavier", i: "keyboard", cat: "Shield (SRC)", d: ["media_player"], name: "Texte du bouton", add: { span: 6 },
+    f: [["auto_open", "Ouvrir quand un champ de saisie s'affiche sur la TV", "bool", false]] },
+  src_player: { n: "Shield : lecteur", i: "play-box-outline", cat: "Shield (SRC)", d: ["media_player"], name: "Titre au repos", noIcon: true, add: { span: 6, art: true },
+    f: [["art", "Pochette", "bool", true], F.buttons] },
   app: { n: "Application", i: "apps", cat: "Média", d: ["remote", "media_player"], name: "Nom", add: { name: "Application", icon: "apps", span: 3 }, f: [["activity", "Application (ex. com.netflix.ninja)", "text"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
   source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"], F.color, ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
 };
@@ -166,7 +173,7 @@ export const TEMPLATE_TYPES = ["toggle", "pill", "notif", "title"];
 
 // couleurs par élément : [clé, libellé, widgets concernés]
 const SLIDERS = ["light", "strip", "cover", "fan", "media"];
-const BUTTONS = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote"];
+const BUTTONS = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_player"];
 const BUBBLES = ["light", "strip", "lightall", "sensor", "toggle", "cover", "climate", "fan", "plug", "room", "notif", "scene", "allscenes"];
 const TILES = ["shortcut", "app", "source"];
 export const ELEMENTS = [
@@ -189,7 +196,19 @@ export const GESTURES = [["tap", "Appui"], ["double_tap", "Double appui"], ["hol
 // gestes sur l'icône seule : sans réglage, ils suivent la carte
 export const ICON_GESTURES = [["icon_tap", "Appui sur l'icône"], ["icon_double_tap", "Double appui sur l'icône"], ["icon_hold", "Appui long sur l'icône"]];
 export const ALL_GESTURES = [...GESTURES, ...ICON_GESTURES];
-export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["none", "Rien"]];
+export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["src", "Action Shield (SRC)"], ["none", "Rien"]];
+
+// actions de l'intégration SRC, saisies par un formulaire : [service, libellé, champs [clé, libellé, genre, choix]]
+const NOTE = [["primary", "Titre", "text"], ["secondary", "Message", "text"], ["icon", "Icône (ex. mdi:bell)", "text"], ["color", "Couleur (ex. #4caf50)", "text"], ["timeout", "Durée en secondes", "number"], ["sound", "Avec un son", "bool"]];
+const CAM = [["camera_entity", "Caméra", "entity", ["camera"]], ["live", "En direct", "bool"]];
+export const SRC_ACTIONS = [
+  ["send_toast", "Notification discrète", NOTE], ["send_banner", "Bandeau", NOTE], ["send_popup", "Fenêtre", [...NOTE, ...CAM]], ["send_camera", "Vue caméra", [...NOTE, ...CAM]],
+  ["dismiss", "Fermer les notifications", [["kind", "Lesquelles", "select", [["", "Toutes"], ["toast", "Discrètes"], ["banner", "Bandeaux"], ["popup", "Fenêtres"], ["camera", "Caméras"]]]]],
+  ["send_text", "Saisir un texte", [["text", "Texte", "text"], ["replace", "Remplacer le contenu du champ", "bool"], ["submit", "Valider ensuite", "bool"]]],
+  ["submit_text", "Valider le champ de saisie", []], ["delete_text", "Effacer des caractères", [["count", "Combien", "number"]]],
+  ["force_stop", "Arrêter une application", [["app", "Application (nom ou paquet)", "text"]]],
+  ["adb_shell", "Commande ADB", [["command", "Commande", "text"]]], ["install_apk", "Installer un APK", [["url", "Adresse de l'APK", "text"]]],
+];
 
 /** Ce que fait un geste quand aucune action n'est choisie. */
 export function defaultAction(type, gesture) {
@@ -309,5 +328,5 @@ export const COMPOSABLE = ["toggle", "source", "app", "shortcut", "scene", "sens
 // cartes à icône et textes, dont on règle taille, couleur et graisse
 export const DRESSABLE = [...COMPOSABLE, "light", "strip", "lightall", "cover", "climate", "fan", "room"];
 // cartes à boutons
-export const BUTTONED = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote"];
+export const BUTTONED = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_keyboard", "src_player"];
 export const hasComposer = (type) => DRESSABLE.includes(type) || BUTTONED.includes(type);

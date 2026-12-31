@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.9.9";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.9.9";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.10.0";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.10.0";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -431,6 +431,22 @@ function content(w, ctx) {
         <div class="transport">${square("skip-previous")}<span class="square big">${icon(s === "playing" ? "pause" : "play")}</span>${square("skip-next")}</div>
         <div class="fanrow">${muteKey}${slider(volume, accent)}${a.source_list?.length ? square("import") : ""}</div>`, `${dim};${sized}`, "media ctl");
     }
+    case "src_keyboard":
+      return card(`<div class="transport"><span class="chip srckb">${icon("keyboard")} ${esc(w.name || "Clavier de la Shield")}</span></div>`, `${dim};${sized}`, "ctl");
+    case "src_player": {
+      const playing = s === "playing" || s === "paused";
+      const url = playing && a.entity_picture;
+      const title = playing ? a.media_title || a.app_name || name : name;
+      const under = playing ? [a.media_artist, a.media_title ? a.app_name : null].filter(Boolean).join(" · ") : available ? "Aucune lecture en cours" : "Indisponible";
+      let position = a.media_position;
+      if (s === "playing" && a.media_position_updated_at) position += (Date.now() - Date.parse(a.media_position_updated_at)) / 1000;
+      const done = playing && a.media_duration && position !== undefined ? Math.min(100, Math.max(0, (position / a.media_duration) * 100)) : null;
+      const can = a.supported_features || 0;
+      const keys = `${can & 16 ? square("skip-previous") : ""}${can & (16384 | 1) ? `<span class="square big">${icon(s === "playing" ? "pause" : "play")}</span>` : ""}${can & 32 ? square("skip-next") : ""}`;
+      return card(`${w.art === false || !url ? "" : `<div class="art"><img src="${esc(url)}" alt=""></div>`}<div class="center"><b>${esc(title)}</b><small>${esc(under)}</small></div>${
+        done === null ? "" : `<div class="progress"><i style="width:${done}%;background:${accent}"></i></div>`}${playing ? `<div class="transport">${keys}</div>` : ""}`, `${dim};${sized}`, "media ctl");
+    }
+    case "src_nav":
     case "remote": {
       const key = (cls, name_) => `<span class="${cls}">${icon(name_)}</span>`;
       const nav = w.remote_nav || "arrows";
@@ -800,6 +816,9 @@ export const PREVIEW_CSS = `
 .screen .fanrow .square{margin-left:0}
 .screen .touchpad{height:calc(190px * var(--k,1));margin:6px auto;max-width:calc(280px * var(--k,1));border-radius:22px;background:var(--btn,#ffffff12);color:var(--btntext,inherit);display:flex;align-items:center;justify-content:center;opacity:.9}
 .screen .keys{flex-wrap:wrap}
+.screen .srckb{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;min-height:48px;font-size:15px;font-weight:600}
+.screen .progress{height:6px;border-radius:3px;background:var(--track,#ffffff22);margin-top:10px;overflow:hidden}
+.screen .progress i{display:block;height:100%}
 .screen .card.composed{position:relative;min-height:96px;height:100%;padding:0;--mdc-icon-size:40px}
 .screen .touchpad,.screen .dpad{width:100%}
 .screen .fanrow .slider{margin-left:0}

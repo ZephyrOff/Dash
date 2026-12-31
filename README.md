@@ -58,6 +58,15 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.10.0
+
+Cartes et actions pour [SRC - Shield Remote Center](https://github.com/ZephyrOff/Shield-Remote-Center), dans la catégorie « Shield (SRC) » :
+
+- **Navigation** : flèches (avec appui long) ou trackpad, et les boutons au choix.
+- **Clavier** : ouvre le clavier de la tablette ; le texte s'écrit en direct sur la TV. Peut s'ouvrir tout seul quand un champ de saisie s'affiche.
+- **Lecteur** : pochette, titre, application, progression et transport.
+- **Actions** : « Action Shield (SRC) » propose les notifications, la saisie de texte et la gestion des applications par un formulaire.
+
 ## Nouveau en 0.9.9
 
 - **Popups en placement libre** : les cartes s'y posent et s'y redimensionnent comme sur une page. Les nouveaux popups le sont d'office ; les anciens se convertissent avec « Passer en placement libre ».

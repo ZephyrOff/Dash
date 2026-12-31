@@ -1,8 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.9.9";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.9.9";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.9.9";
-import { REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.9.9";
+import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.10.0";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.0";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.0";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.0";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -598,7 +598,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.9.9");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.0");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -861,7 +861,8 @@ class DashPanel extends HTMLElement {
   actionFields(w, [gesture, label]) {
     const config = w[`${gesture}_action`];
     const key = `w.${gesture}_action`;
-    let html = select(label, `${key}.action`, config?.action || "", [["", `Par défaut : ${defaultAction(w.type, gesture)}`], ...ACTIONS]);
+    const shield = config?.action === "perform-action" && config.service?.startsWith("shield_remote_center.");
+    let html = select(label, `${key}.action`, shield ? "src" : config?.action || "", [["", `Par défaut : ${defaultAction(w.type, gesture)}`], ...ACTIONS]);
     if (!config) return html;
     let detail = "";
     if (config.action === "navigate")
@@ -873,7 +874,8 @@ class DashPanel extends HTMLElement {
     }
     if (config.action === "toggle" || config.action === "more-info")
       detail = this.entityInput(config.action === "toggle" ? "Entité (vide : celle du widget)" : "Entité montrée (vide : celle du widget)", `${key}.entity`, config.entity, []);
-    if (config.action === "perform-action") {
+    if (shield) detail = this.shieldFields(key, config);
+    else if (config.action === "perform-action") {
       const services = Object.entries(this._hass.services || {}).flatMap(([d, list]) => Object.keys(list).map((s) => `${d}.${s}`)).sort();
       detail = field("Action", `<input data-k="${key}.service" list="services" value="${esc(config.service || "")}" placeholder="ex. script.turn_on">
           <datalist id="services">${services.map((s) => `<option value="${s}"></option>`).join("")}</datalist>`)
@@ -881,6 +883,26 @@ class DashPanel extends HTMLElement {
         + field("Données (JSON, facultatif)", `<textarea data-k="${key}.data" rows="3" spellcheck="false">${config.data ? esc(JSON.stringify(config.data, null, 1)) : ""}</textarea>`);
     }
     return `${html}${detail ? `<div class="sub">${detail}</div>` : ""}`;
+  }
+
+  /** Formulaire d'une action SRC : elle reste une action Home Assistant ordinaire. */
+  shieldFields(key, config) {
+    const name = config.service.split(".")[1];
+    const data = config.data || {};
+    const fields = SRC_ACTIONS.find(([service]) => service === name)?.[2] || [];
+    const control = ([id, label, kind, choices]) => {
+      const path = `${key}.d.${id}`;
+      if (kind === "bool") return select(label, path, data[id] ? 1 : 0, [[1, "Oui"], [0, "Non"]]);
+      if (kind === "select") return select(label, path, data[id] ?? "", choices);
+      if (kind === "entity") return this.entityInput(label, path, data[id], choices);
+      return input(label, path, data[id] ?? "", kind === "number" ? 'type="number" min="0"' : "");
+    };
+    const shields = Object.keys(this._hass.states).filter((id) => id.startsWith("media_player.shield"));
+    return select("Que faire", `${key}.service`, config.service, SRC_ACTIONS.map(([service, label]) => [`shield_remote_center.${service}`, label]))
+      + this.entityInput("Shield visée", `${key}.target`, config.target, ["media_player"])
+      + (config.target || !shields.length ? "" : '<p class="muted">Choisis la Shield : sans elle, l\'action échoue.</p>')
+      + fields.map(control).join("")
+      + field("Données (JSON, pour les boutons et les autres réglages)", `<textarea data-k="${key}.data" rows="3" spellcheck="false">${config.data ? esc(JSON.stringify(config.data, null, 1)) : ""}</textarea>`);
   }
 
   inspector({ w, group }) {
@@ -1923,8 +1945,20 @@ class DashPanel extends HTMLElement {
         rule[sub] = sub === "invert" ? value === "1" : value;
         if (!rule.entity) delete w.visible;
       } else if (key.endsWith("_action")) {
-        if (sub === "action") {
-          if (!value) delete w[key];
+        if (sub === "d") {
+          const name = rest[2];
+          const kind = SRC_ACTIONS.find(([s]) => `shield_remote_center.${s}` === w[key].service)?.[2].find(([id]) => id === name)?.[2];
+          const data = (w[key].data ||= {});
+          if (value === "" || (kind === "bool" && value === "0")) delete data[name];
+          else data[name] = kind === "bool" ? true : kind === "number" ? Number(value) : value;
+          // « Remplacer » et « En direct » sont actifs d'office côté SRC : « Non » doit être envoyé
+          if (kind === "bool" && value === "0" && name === "live") data[name] = false;
+          if (!Object.keys(data).length) delete w[key].data;
+        } else if (sub === "action") {
+          if (value === "src") {
+            const shield = Object.keys(this._hass.states).find((id) => id.startsWith("media_player.shield"));
+            w[key] = { action: "perform-action", service: "shield_remote_center.send_toast", ...(shield ? { target: shield } : {}) };
+          } else if (!value) delete w[key];
           else {
             const first = this.profile.popups?.[0];
             w[key] = { action: value, ...(value === "navigate" ? { page: this.profile.pages[0].id } : {}), ...(value === "popup" && first ? { popup: first.id } : {}) };

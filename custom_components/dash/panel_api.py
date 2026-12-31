@@ -199,6 +199,8 @@ BASE_WIDGET = {
     vol.Optional("media_mode"): vol.In(["full", "volume"]),
     vol.Optional("mute_button"): bool,
     vol.Optional("remote_nav"): vol.In(["arrows", "pad", "none"]),
+    vol.Optional("long_press"): bool,
+    vol.Optional("auto_open"): bool,
     vol.Optional("remote_keys"): vol.All([vol.In(REMOTE_COMMANDS)], vol.Length(max=20)),
 }
 INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)]})
