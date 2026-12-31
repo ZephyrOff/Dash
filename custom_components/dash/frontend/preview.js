@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.10.2";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.10.2";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.10.3";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.10.3";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -607,10 +607,8 @@ export function background(style, image) {
 }
 
 /** Cartes d'une page ou d'un popup en placement libre ; le widget remplit sa case. */
-/* Téléphone sans disposition propre : la version verticale, réduite d'un bloc. */
+/* Téléphone sans disposition propre : l'écran entier de la tablette verticale, réduit d'un bloc. */
 const shrunk = (page, ctx) => ctx.format === "phone" && page.free && !page.layout?.phone;
-const reference = (ctx) => { const [w, h] = ctx.ref || [800, 1280]; return [w / ctx.zoom, h / ctx.zoom]; };
-const fitted = (html, scale, width) => (scale < 1 ? `<div class="fit" style="zoom:${scale};width:${width}px">${html}</div>` : html);
 
 function boardHTML(page, ctx, least) {
   const places = resolve(page, ctx.format || "landscape");
@@ -629,7 +627,7 @@ function popupHTML(popup, width, ctx) {
   const size = position === "full" ? width : Math.min(width - 32, count * 380 + (count - 1) * 14 + 32);
   const style = ctx.theme;
   const fill = popup.bg || (style.bg === "custom" && style.bg_color) || (style.bg === "halo" && style.halo_base) || "#181224";
-  const [refW, refH] = reference(ctx);
+  const [refW, refH] = ctx.ref || [800, 1280];
   const squash = Math.min(1, (refH / refW) / (ctx.tall / width));
   const rect = popupRect(popup, ctx.format || "landscape", squash);
   const veil = popup.veil ?? (popup.dim === false ? 0 : 60);
@@ -646,14 +644,7 @@ function popupHTML(popup, width, ctx) {
   }
   const title = popup.hide_title ? "" : `${icon(popup.icon || "dock-window")}<b style="${popup.title_size ? `font-size:${popup.title_size}px;` : ""}${popup.title_color ? `color:${popup.title_color}` : ""}">${esc(popup.name)}</b>`;
   const cross = popup.hide_close ? "" : `<span class="x">${icon("close")}</span>`;
-  let inside = popup.free ? boardHTML(popup, ctx, popup.cols.flat().length ? 0 : 20) : "";
-  if (popup.free && shrunk(popup, ctx)) {
-    const upright = popupRect(popup, "portrait");
-    const pad = 2 * (popup.padding ?? 16) - 9;
-    const designed = (upright ? (upright[2] / 100) * refW : position === "full" ? refW : Math.min(refW - 32, count * 380 + (count - 1) * 14 + 32)) - pad;
-    const actual = (rect ? (rect[2] / 100) * width : size) - pad;
-    inside = fitted(inside, Math.min(1, actual / designed), designed);
-  }
+  const inside = popup.free ? boardHTML(popup, ctx, popup.cols.flat().length ? 0 : 20) : "";
   const body = popup.free
     ? `<div class="pfree">${inside}</div>`
     : `<div class="pcols">${popup.cols.map((col, c) => `<div class="col"><div class="flow" data-zone="c${c}">${col.map((w) => widget(w, ctx)).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`).join("")}</div>`;
@@ -671,7 +662,10 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
   const page = profile.pages[pageIndex];
   const style = profile.style || {};
   const accent = style.accent || "#2196f3";
-  const zoom = (style.size || 100) / 100;
+  // téléphone en verticale réduite : tout l'écran est dessiné à la largeur de la tablette, dock compris
+  const device = { format: assets?.format, ref: assets?.ref };
+  const scale = shrunk(popup || page, device) ? Math.min(1, width / (device.ref?.[0] || 800)) : 1;
+  const zoom = (style.size || 100) / 100 * scale;
   const mode = style.nav || "bottom";
   const inner = width / zoom;
   const tall = height / zoom;
@@ -704,16 +698,7 @@ export function screenHTML(profile, pageIndex, hass, selected, [, width, height]
     .join("")}</div>`;
   if (page.free) {
     // placement libre : chaque carte à sa position ; le widget remplit sa case, sans largeur ni marges propres
-    // le dock du bas ne rétrécit pas : la place en trop reste au-dessus de lui
-    let scale = 1, designed = 0;
-    if (shrunk(page, ctx)) {
-      const [refW] = reference(ctx);
-      designed = refW - (mode === "left" ? 88 : edge) - edge;
-      scale = Math.min(1, inner / refW);
-    }
-    const from = mode === "left" ? 88 : edge * scale, to = edge * scale;
-    if (scale < 1) designed = Math.min(designed, (inner - from - to) / scale);
-    body = `<div class="cols" style="padding:0 ${to}px 0 ${from}px"><div class="freeform" style="padding:${mode === "top" ? top : top * scale}px 0 ${bottom}px">${fitted(boardHTML(page, ctx, 0), scale, (inner - from - to) / scale)}</div></div>`;
+    body = `<div class="cols" style="padding:0 ${edge}px 0 ${left}px"><div class="freeform" style="padding:${top}px 0 ${bottom}px">${boardHTML(page, ctx, 0)}</div></div>`;
   }
 
   return `<div class="screen" style="width:${width}px;height:${height}px">

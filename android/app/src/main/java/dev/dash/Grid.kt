@@ -80,9 +80,7 @@ object Grid {
 }
 
 /** La page libre elle-même : chaque carte remplit sa case. */
-class Board(context: Context, private val design: Int, private val open: (Set<String>) -> Boolean) : ViewGroup(context) {
-    /* plus étroit que `design` (px) : la grille est mesurée à cette largeur puis réduite d'un bloc */
-    private var scale = 1f
+class Board(context: Context, private val open: (Set<String>) -> Boolean) : ViewGroup(context) {
     class Spot(val place: Grid.Place, val ids: Set<String>) : LayoutParams(MATCH_PARENT, WRAP_CONTENT)
 
     private val inset = context.dp(9) / 2
@@ -91,9 +89,7 @@ class Board(context: Context, private val design: Int, private val open: (Set<St
     private fun left(p: Grid.Place, width: Int) = p.x * width / Grid.COLS
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
-        scale = if (design > 0 && room in 1 until design) room / design.toFloat() else 1f
-        val width = (room / scale).toInt()
+        val width = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
         var bottom = 0
         for (i in 0 until childCount) {
             val child = getChildAt(i)
@@ -111,21 +107,17 @@ class Board(context: Context, private val design: Int, private val open: (Set<St
             }
             bottom = maxOf(bottom, p.y * row + child.measuredHeight + 2 * inset)
         }
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (bottom * scale).toInt() + paddingTop + paddingBottom)
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), bottom + paddingTop + paddingBottom)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val width = ((r - l - paddingLeft - paddingRight) / scale).toInt()
+        val width = r - l - paddingLeft - paddingRight
         for (i in 0 until childCount) {
             val child: View = getChildAt(i)
             if (child.visibility == GONE) continue
             val p = (child.layoutParams as Spot).place
-            val x = paddingLeft + ((left(p, width) + inset) * scale).toInt()
-            val y = paddingTop + ((p.y * row + inset) * scale).toInt()
-            child.pivotX = 0f
-            child.pivotY = 0f
-            child.scaleX = scale
-            child.scaleY = scale
+            val x = paddingLeft + left(p, width) + inset
+            val y = paddingTop + p.y * row + inset
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
         }
     }

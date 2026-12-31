@@ -58,6 +58,10 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.10.3
+
+- **Téléphone** : c'est tout l'écran de la tablette verticale qui est réduit (cartes, icônes, marges, dock). La taille de la tablette appairée au profil sert de référence.
+
 ## Nouveau en 0.10.2
 
 - **Téléphone** : sans disposition propre, la version verticale est réduite d'un bloc (largeurs, hauteurs, textes), et la place en trop reste au-dessus du dock. « Disposer le téléphone à part » crée une disposition séparée.

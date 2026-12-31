@@ -10,8 +10,8 @@ android {
         applicationId = "dev.dash"
         minSdk = 30
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.10.2"
+        versionCode = 24
+        versionName = "0.10.3"
     }
     buildFeatures { buildConfig = true }
     compileOptions {

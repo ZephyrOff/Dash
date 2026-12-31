@@ -1,8 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.2";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.2";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.2";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.2";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.3";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.3";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.3";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.3";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -601,7 +601,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.2");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.3");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1059,7 +1059,10 @@ class DashPanel extends HTMLElement {
 
   /** Taille (dp) de la tablette pour laquelle la version verticale est dessinée. */
   refSize() {
-    const [, a, b] = this.devices()[this.device] || [];
+    // la tablette appairée qui affiche ce profil donne la vraie taille ; sinon celle de l'aperçu
+    const tablet = this.info.devices.map((d) => d.profile === this.profile.id && /^(\d+)x(\d+)$/.exec(d.screen_size || ""))
+      .find((m) => m && Math.min(+m[1], +m[2]) >= 600);
+    const [, a, b] = tablet ? [0, +tablet[1], +tablet[2]] : this.devices()[this.device] || [];
     const style = this.profile.style || {};
     if (Math.min(a, b) >= 600) return [Math.min(a, b), Math.max(a, b)];
     return [style.ref_width || 800, style.ref_height || 1280];
