@@ -16,7 +16,7 @@ from .hub import iter_widgets
 
 # « nom » (Material Design Icons) ou « pack:nom » (pack d'icônes ajouté à HA)
 # nom d'icône, ou image du dossier www de Home Assistant
-ICON = vol.Match(r"^(([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{0,80}|/local/(?!.*\.\.)[^?#\\]{1,200}\.(png|jpe?g|webp|gif|PNG|JPE?G|WEBP|GIF))$")
+ICON = vol.Match(r"^(([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{0,80}|/local/(?!.*\.\.)[^?#\\]{1,200}\.(png|jpe?g|webp|gif|svg|PNG|JPE?G|WEBP|GIF|SVG))$")
 # dessin d'une icône de pack, relevé par le panneau : la tablette ne peut pas exécuter le pack
 SHAPE = vol.Schema(
     {

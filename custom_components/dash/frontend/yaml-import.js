@@ -1,6 +1,6 @@
 // Import d'une carte Lovelace : son YAML (déjà lu) devient des widgets Dash natifs.
 // Ce qui n'a pas d'équivalent est signalé dans `notes`, jamais perdu en silence.
-import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.11.0";
+import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.11.2";
 
 const domain = (id) => String(id || "").split(".")[0];
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -31,7 +31,7 @@ function iconName(value, notes) {
   if (!value) return undefined;
   if (templated(value)) return void notes.push("icône calculée par un modèle : choisis-en une, ou ajoute une règle d'apparence");
   const name = String(value).replace(/^mdi:/, "");
-  if (/^(([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{1,80}|\/local\/(?!.*\.\.)[^?#\\]{1,200}\.(png|jpe?g|webp|gif))$/i.test(name)) return name;
+  if (/^(([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{1,80}|\/local\/(?!.*\.\.)[^?#\\]{1,200}\.(png|jpe?g|webp|gif|svg))$/i.test(name)) return name;
   notes.push(`icône « ${value} » non reprise`);
 }
 

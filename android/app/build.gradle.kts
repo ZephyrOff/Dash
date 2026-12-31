@@ -10,8 +10,8 @@ android {
         applicationId = "dev.dash"
         minSdk = 30
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.11.0"
+        versionCode = 26
+        versionName = "0.11.2"
     }
     buildFeatures { buildConfig = true }
     compileOptions {
@@ -22,4 +22,7 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-dependencies { implementation("com.squareup.okhttp3:okhttp:4.12.0") }
+dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.caverock:androidsvg-aar:1.4") // icônes SVG du dossier www
+}

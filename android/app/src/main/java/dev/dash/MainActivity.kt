@@ -11,6 +11,9 @@ import android.content.pm.ActivityInfo
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.RectF
+import com.caverock.androidsvg.SVG
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -625,6 +628,20 @@ class MainActivity : Activity(), Link.Listener, Actions {
         }
     }
 
+    /** Un SVG (icône /local/…) dessiné en image, 256 px sur son plus grand côté. */
+    private fun vector(bytes: ByteArray): Bitmap? = runCatching {
+        val svg = SVG.getFromInputStream(bytes.inputStream())
+        val box = svg.documentViewBox ?: RectF(0f, 0f, svg.documentWidth, svg.documentHeight).also {
+            if (it.width() > 0 && it.height() > 0) svg.setDocumentViewBox(0f, 0f, it.width(), it.height())
+        }
+        val ratio = if (box.width() > 0 && box.height() > 0) box.width() / box.height() else 1f
+        val width = if (ratio >= 1f) 256 else (256 * ratio).toInt().coerceAtLeast(1)
+        val height = if (ratio >= 1f) (256 / ratio).toInt().coerceAtLeast(1) else 256
+        svg.setDocumentWidth("100%")
+        svg.setDocumentHeight("100%")
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { svg.renderToCanvas(Canvas(it)) }
+    }.getOrNull()
+
     override fun image(id: String, done: (Bitmap) -> Unit) {
         images.get(id)?.let { return done(it) }
         loading[id]?.let { it.add(done); return }
@@ -640,7 +657,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
                 decoder.execute {
                     val data = message.optString("data").takeIf { !message.isNull("data") && it.isNotEmpty() }
                     val bytes = data?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    val bitmap = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+                    val bitmap = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() ?: vector(it) }
                     if (bitmap != null && bytes != null && file != null) runCatching { file.writeBytes(bytes); prune() }
                     main.post { finish(bitmap) }
                 }

@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.0";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.0";
-import { convert } from "./yaml-import.js?v=0.11.0";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.0";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.2";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.2";
+import { convert } from "./yaml-import.js?v=0.11.2";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.2";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.2";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -603,7 +603,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.2");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1544,33 +1544,52 @@ class DashPanel extends HTMLElement {
 
   /* ---------- import d'une carte Lovelace ---------- */
   yamlView() {
-    const { text, result, error, busy } = this.yaml;
-    const found = result && `<div class="yfound">${result.widgets.length
-      ? `<b>${result.widgets.length} widget(s) :</b><ul>${result.widgets.map((w) => `<li>${esc(TYPES[w.type].n)}${w.name || w.entity || w.source ? ` · ${esc(w.name || w.entity || w.source)}` : ""}</li>`).join("")}</ul>`
-      : "<b>Rien à ajouter.</b>"}${result.notes.length ? `<b>Non repris ou à vérifier :</b><ul class="ynotes">${result.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>`;
+    const { text, result } = this.yaml;
     return `<div class="modal" data-act="yaml-close"><div class="dialog yaml" data-stay>
       <div class="dhead"><b>Importer une carte Lovelace</b><button data-act="yaml-close">✕</button></div>
-      <textarea data-yaml spellcheck="false" placeholder="Colle le YAML d'une carte, d'une liste de cartes ou d'une vue (cards:)">${esc(text)}</textarea>
-      ${error ? `<p class="warn">${esc(error)}</p>` : ""}${found || ""}
-      <div class="yfoot"><button data-act="yaml-read" ${busy ? "disabled" : ""}>Analyser</button>
-      <button class="primary" data-act="yaml-add" ${result?.widgets.length ? "" : "disabled"}>Ajouter</button></div></div></div>`;
+      <textarea data-yaml spellcheck="false" placeholder="Colle le YAML d'une carte, d'une liste de cartes ou d'une vue (cards:). Il est analysé tout seul.">${esc(text)}</textarea>
+      <div class="yresult">${this.yamlFound()}</div>
+      <div class="yfoot"><button class="primary" data-act="yaml-add" ${result?.widgets.length ? "" : "disabled"}>Ajouter</button></div></div></div>`;
+  }
+
+  yamlFound() {
+    const { result, error, busy } = this.yaml;
+    if (busy) return '<p class="muted">Analyse…</p>';
+    if (error) return `<p class="warn">${esc(error)}</p>`;
+    if (!result) return "";
+    return `<div class="yfound">${result.widgets.length
+      ? `<b>${result.widgets.length} widget(s) :</b><ul>${result.widgets.map((w) => `<li>${esc(TYPES[w.type].n)}${w.name || w.entity || w.source ? ` · ${esc(w.name || w.entity || w.source)}` : ""}</li>`).join("")}</ul>`
+      : "<b>Rien à ajouter.</b>"}${result.notes.length ? `<b>Non repris ou à vérifier :</b><ul class="ynotes">${result.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+
+  /** Ne redessine que le résultat : la saisie garde le curseur. */
+  showYaml() {
+    const host = this.shadowRoot.querySelector(".yresult");
+    if (!host) return;
+    host.innerHTML = this.yamlFound();
+    this.shadowRoot.querySelector('[data-act="yaml-add"]').disabled = !this.yaml.result?.widgets.length;
   }
 
   async readYaml() {
     const yaml = this.yaml;
-    if (!yaml.text.trim()) return;
-    yaml.busy = true;
+    if (!yaml) return;
+    const text = yaml.text;
     yaml.error = "";
     yaml.result = null;
-    this.render();
+    if (!text.trim()) return this.showYaml();
+    yaml.busy = true;
+    this.showYaml();
+    let result = null, error = "";
     try {
-      const { documents } = await this._hass.callWS({ type: "dash/yaml_parse", yaml: yaml.text });
-      yaml.result = convert(documents);
+      const { documents } = await this._hass.callWS({ type: "dash/yaml_parse", yaml: text });
+      result = convert(documents);
     } catch (e) {
-      yaml.error = `YAML illisible : ${e.message || e.code || e}`;
+      error = e.code === "unknown_command" ? "Redémarre Home Assistant pour activer l'import." : `YAML illisible : ${e.message || e.code || e}`;
     }
-    yaml.busy = false;
-    if (this.yaml === yaml) this.render();
+    // le texte a changé pendant l'attente : une autre analyse suit
+    if (this.yaml !== yaml || yaml.text !== text) return;
+    Object.assign(yaml, { result, error, busy: false });
+    this.showYaml();
   }
 
   /** Ajoute les widgets convertis après les autres ; en placement libre, à la première place libre. */
@@ -1616,6 +1635,11 @@ class DashPanel extends HTMLElement {
     if (el.dataset.pickerQ !== undefined) return this.filterPicker();
     if (el.dataset.yaml !== undefined) {
       this.yaml.text = el.value;
+      // le résultat affiché ne correspond plus au texte : on ne l'ajoute pas
+      this.yaml.result = null;
+      this.showYaml();
+      clearTimeout(this.yamlTimer);
+      this.yamlTimer = setTimeout(() => this.readYaml(), 300);
       return;
     }
     if (el.dataset.list) {
@@ -1674,7 +1698,7 @@ class DashPanel extends HTMLElement {
       if (button?.dataset.usepath !== undefined) {
         const typed = this.picker.box.querySelector("[data-iconpath]").value.trim();
         if (!isImageIcon(typed)) {
-          this.picker.box.querySelector("[data-iconnote]").textContent = "Chemin attendu : /local/…, fichier PNG, JPG, WebP ou GIF (dossier www de Home Assistant).";
+          this.picker.box.querySelector("[data-iconnote]").textContent = "Chemin attendu : /local/…, fichier SVG, PNG, JPG, WebP ou GIF (dossier www de Home Assistant).";
           return;
         }
         this.snap();
@@ -1767,7 +1791,6 @@ class DashPanel extends HTMLElement {
       this.yaml = null;
       return this.render();
     }
-    if (act === "yaml-read") return this.readYaml();
     if (act === "yaml-add") return this.addImported(this.yaml.result.widgets);
     if (act === "picker-close") {
       // un clic dans la fenêtre ne la ferme pas : seul le fond ou la croix le font

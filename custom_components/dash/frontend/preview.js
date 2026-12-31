@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.11.0";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.11.0";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.11.2";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.11.2";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -12,7 +12,7 @@ export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // « nom » : Material Design Icons ; « pack:nom » : pack ajouté à Home Assistant
 /** Image servie par Home Assistant (dossier www) utilisée comme icône. */
-export const isImageIcon = (n) => /^\/local\/[^?#\\]+\.(png|jpe?g|webp|gif)$/i.test(String(n)) && !String(n).includes("..");
+export const isImageIcon = (n) => /^\/local\/[^?#\\]+\.(png|jpe?g|webp|gif|svg)$/i.test(String(n)) && !String(n).includes("..");
 
 export const icon = (n) => isImageIcon(n) ? `<img class="iicon" src="${esc(n)}" alt="">` : `<ha-icon icon="${String(n).includes(":") ? "" : "mdi:"}${esc(n)}"></ha-icon>`;
 
