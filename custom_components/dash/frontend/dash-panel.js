@@ -1,8 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.1";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.1";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.1";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.1";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.2";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.2";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.2";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.2";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -223,6 +223,7 @@ class DashPanel extends HTMLElement {
   }
 
   async saveProfile(profile) {
+    if (this.profile) [(profile.style ||= {}).ref_width, profile.style.ref_height] = this.refSize();
     for (const page of [...profile.pages, ...(profile.popups || [])]) {
       const ids = new Set(page.cols.flat().map((w) => w.id));
       for (const places of Object.values(page.layout || {})) for (const id of Object.keys(places)) if (!ids.has(id)) delete places[id];
@@ -469,7 +470,8 @@ class DashPanel extends HTMLElement {
         <div class="center">
           <div class="bar tools">
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
-            ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : " (auto)"}</button>`).join("")}</span>
+            ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : v === "phone" ? " (= verticale)" : " (auto)"}</button>`).join("")}</span>
+            ${this.format === "phone" && this.free && !g.layout?.phone ? '<button data-act="own-phone">Disposer le téléphone à part</button>' : ""}
             ${this.format !== "landscape" && (g.layout?.[this.format] || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
             ${this.free ? `${this.popup ? "" : `<label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>`}
             <button data-act="to-cols">Revenir aux colonnes</button>` : `<button data-act="to-free">Passer en placement libre</button>
@@ -484,6 +486,7 @@ class DashPanel extends HTMLElement {
           </div>
           ${p.style?.orientation === "portrait" && !this.popup && g.cols.length > 2 ? '<p class="muted">En vertical, plus de 2 colonnes deviennent étroites sur une tablette.</p>' : ""}
           <div id="stage"><div id="device"></div></div>
+          ${this.free && this.format === "phone" && !g.layout?.phone ? '<p class="muted">Le téléphone montre la version verticale réduite : ce que tu déplaces ici la modifie aussi.</p>' : ""}
           <p class="muted">${this.free ? "Tire une carte pour la poser où tu veux, tire la pastille pour la redimensionner (au clavier : flèches, Maj + flèches). En rouge, la place est prise." : "Glisse un widget sur l'écran, y compris dans une carte groupe."} Les états affichés sont ceux de ta maison ; toucher l'aperçu ne commande rien. Un widget pâle est masqué en ce moment par sa condition.</p>
         </div>
         <aside class="card inspector" data-scroll="inspector">${found ? this.inspector(found) : this.sidePanel()}</aside>
@@ -598,7 +601,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.1");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.2");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1029,7 +1032,9 @@ class DashPanel extends HTMLElement {
 
   /** Fenêtre du popup telle qu'elle est affichée, en % de l'écran. */
   popupBox() {
-    const own = popupRect(this.popup, this.format);
+    const zoom = this.shadowRoot.querySelector(".screen .zoom").getBoundingClientRect();
+    const [refW, refH] = this.refSize();
+    const own = popupRect(this.popup, this.format, Math.min(1, (refH / refW) / (zoom.height / zoom.width)));
     if (own) return [...own];
     const screen = this.shadowRoot.querySelector(".screen .zoom").getBoundingClientRect();
     const r = this.shadowRoot.querySelector(".screen .popup").getBoundingClientRect();
@@ -1052,10 +1057,23 @@ class DashPanel extends HTMLElement {
     Object.assign(box.style, { position: "absolute", left: `${drag.rect[0]}%`, top: `${drag.rect[1]}%`, width: `${drag.rect[2]}%`, height: `${drag.rect[3]}%`, maxHeight: "none" });
   }
 
+  /** Taille (dp) de la tablette pour laquelle la version verticale est dessinée. */
+  refSize() {
+    const [, a, b] = this.devices()[this.device] || [];
+    const style = this.profile.style || {};
+    if (Math.min(a, b) >= 600) return [Math.min(a, b), Math.max(a, b)];
+    return [style.ref_width || 800, style.ref_height || 1280];
+  }
+
+  /** Format que les modifications touchent : un téléphone sans disposition propre montre la verticale. */
+  layoutKey() {
+    return this.format === "phone" && !this.page.layout?.phone ? "portrait" : this.format;
+  }
+
   /** La page garde les positions de ce format telles qu'elles sont affichées, avant d'en changer une. */
   places() {
-    const all = Object.fromEntries(resolve(this.page, this.format));
-    (this.page.layout ||= {})[this.format] = all;
+    const all = Object.fromEntries(resolve(this.page, this.layoutKey()));
+    (this.page.layout ||= {})[this.layoutKey()] = all;
     return all;
   }
 
@@ -1065,7 +1083,7 @@ class DashPanel extends HTMLElement {
     delete all[w.id];
     const others = Object.entries(all).filter(([id]) => id !== w.id).map(([, p]) => p);
     let [width, height] = defaultSize(w);
-    if (this.format === "phone") width = Math.max(12, width);
+    if (this.layoutKey() === "phone") width = Math.max(12, width);
     const wanted = at && fit([at[0], at[1], width, height]);
     all[w.id] = wanted && !others.some((p) => clash(p, wanted)) ? wanted : spot(others, width, height);
   }
@@ -1076,7 +1094,7 @@ class DashPanel extends HTMLElement {
     const w = this.newWidget(type);
     delete w.span;
     this.page.cols[0].push(w);
-    this.page.layout[this.format] = places;
+    this.page.layout[this.layoutKey()] = places;
     this.putNew(w, at);
     this.sel = w.id;
     this.changed();
@@ -1308,7 +1326,7 @@ class DashPanel extends HTMLElement {
     if (!host) return;
     const tops = [...host.querySelectorAll(".col")].map((c) => c.scrollTop);
     const scrolled = host.querySelector(".freeform")?.scrollTop || 0;
-    const assets = { format: this.format, tab: this.tabAt, image: (id) => this.image(id), history: (entity, hours) => this.curve(entity, hours), text: (source) => this.renderText(source),
+    const assets = { format: this.format, ref: this.refSize(), tab: this.tabAt, image: (id) => this.image(id), history: (entity, hours) => this.curve(entity, hours), text: (source) => this.renderText(source),
       // la règle en cours d'édition est montrée même si elle n'est pas vraie
       force: this.itab === "states" && this.sel && this.ruleOpen >= 0 ? { id: this.sel, index: this.ruleOpen } : null };
     host.innerHTML = screenHTML(this.profile, this.pageIndex, this._hass, this.sel, this.frame(), assets, this.popup);
@@ -1471,7 +1489,7 @@ class DashPanel extends HTMLElement {
       const [moved] = found.list.splice(found.i, 1);
       delete moved.span;
       this.page.cols[0].push(moved);
-      this.page.layout[this.format] = places;
+      this.page.layout[this.layoutKey()] = places;
       this.putNew(moved, at);
       this.sel = moved.id;
       return this.changed();
@@ -1884,6 +1902,20 @@ class DashPanel extends HTMLElement {
         delete this.page.layout?.[this.format];
         delete this.page.window?.[this.format];
         return this.changed();
+      case "own-phone": {
+        this.snap();
+        // les hauteurs sont réduites comme à l'écran, pour partir de la même allure
+        const scale = Math.min(1, 390 / this.refSize()[0]);
+        const rows = [...resolve(this.page, "portrait")].sort((a, b) => a[1][1] - b[1][1] || a[1][0] - b[1][0]);
+        const placed = [];
+        (this.page.layout ||= {}).phone = Object.fromEntries(rows.map(([id, [x, y, w, h]]) => {
+          const place = [x, Math.round(y * scale), w, Math.max(3, Math.round(h * scale))];
+          while (placed.some((p) => clash(p, place))) place[1]++;
+          placed.push(place);
+          return [id, place];
+        }));
+        return this.changed();
+      }
       case "window-reset":
         this.snap();
         delete this.popup.window;

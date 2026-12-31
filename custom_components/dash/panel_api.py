@@ -274,6 +274,8 @@ PROFILE = vol.Schema(
         vol.Required("name"): str,
         vol.Optional("style"): {
             vol.Optional("accent"): vol.Match(r"^#[0-9a-fA-F]{6}$"),
+            # tablette de référence : un téléphone réduit la version verticale dessinée pour elle
+            **{vol.Optional(k): vol.All(int, vol.Range(min=300, max=4000)) for k in ("ref_width", "ref_height")},
             vol.Optional("card"): vol.All(int, vol.Range(min=0, max=100)),
             vol.Optional("card_side"): vol.In(["all", "left", "right"]),
             vol.Optional("radius"): vol.All(int, vol.Range(min=0, max=40)),

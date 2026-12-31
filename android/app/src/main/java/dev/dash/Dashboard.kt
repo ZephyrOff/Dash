@@ -316,7 +316,8 @@ class Dashboard(
     fun popupView(popup: JSONObject, close: () -> Unit): View {
         val position = popup.optString("position", "bottom")
         // fenêtre libre : taille et place en pourcentage de l'écran, calculées à la mesure
-        val rect = Grid.popupRect(popup, format())
+        val metrics = activity.resources.displayMetrics
+        val rect = Grid.popupRect(popup, format(), minOf(1f, refRatio * metrics.widthPixels / metrics.heightPixels))
         var window: View? = null
         val overlay = object : FrameLayout(context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -385,7 +386,18 @@ class Dashboard(
         val screen = activity.resources.displayMetrics.widthPixels
         val content: View
         if (popup.optBoolean("free")) {
-            content = board(popup)
+            var design = 0
+            if (shrunk(popup)) {
+                val upright = Grid.popupRect(popup, "portrait")
+                val columns = popup.getJSONArray("cols").length()
+                val wide = when {
+                    upright != null -> (refWidth * upright[2] / 100).toInt()
+                    position == "full" -> refWidth
+                    else -> minOf(refWidth - context.dp(32), context.dp(columns * 380 + (columns - 1) * 14 + 32))
+                }
+                design = wide - 2 * pad + context.dp(9)
+            }
+            content = board(popup, design)
         } else {
             val cols = popup.getJSONArray("cols")
             val narrow = (if (rect != null) (screen * rect[2] / 100).toInt() else screen) < context.dp(600)
@@ -448,10 +460,23 @@ class Dashboard(
 
     private var freeform = false
 
+    /* tablette de référence, dans les unités de l'écran (la taille d'affichage comprise) */
+    private val refWidth get() = context.dp(style.optInt("ref_width", 800) * 100 / style.optInt("size", 100))
+    private val refRatio get() = style.optInt("ref_height", 1280) / style.optInt("ref_width", 800).toFloat()
+
+    /** Téléphone sans disposition propre : la version verticale, réduite d'un bloc. */
+    private fun shrunk(page: JSONObject) = format() == "phone" && page.optJSONObject("layout")?.has("phone") != true
+
     private fun free(page: JSONObject): View {
         val edge = context.dp(page.optInt("margin", 22))
-        val board = board(page)
-        board.setPadding(if (navMode == "left") context.dp(88) else edge, context.dp(if (navMode == "top") 92 else 20), edge, context.dp(if (navMode == "bottom") 100 else 40))
+        val left = if (navMode == "left") context.dp(88) else edge
+        val screen = activity.resources.displayMetrics.widthPixels
+        val scale = if (shrunk(page)) minOf(1f, screen / refWidth.toFloat()) else 1f
+        val board = board(page, if (scale < 1f) refWidth - left - edge else 0)
+        // les marges suivent l'échelle ; le dock garde sa taille, la place en trop reste au-dessus de lui
+        board.setPadding(if (navMode == "left") left else (edge * scale).toInt(),
+            if (navMode == "top") context.dp(92) else (context.dp(20) * scale).toInt(),
+            (edge * scale).toInt(), context.dp(if (navMode == "bottom") 100 else 40))
         val scroll = ScrollView(context)
         scroll.isVerticalScrollBarEnabled = false
         scroll.isFillViewport = true
@@ -459,8 +484,8 @@ class Dashboard(
         return scroll
     }
 
-    private fun board(page: JSONObject): Board {
-        val board = Board(context) { ids -> ids.any { it in expanded } }
+    private fun board(page: JSONObject, design: Int): Board {
+        val board = Board(context, design) { ids -> ids.any { it in expanded } }
         val places = Grid.resolve(page, format())
         val cols = page.getJSONArray("cols")
         freeform = true

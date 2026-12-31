@@ -55,10 +55,14 @@ export function resolve(page, format) {
 }
 
 /** Fenêtre d'un popup en % de l'écran [gauche, haut, largeur, hauteur] ; rien si elle suit sa position prédéfinie. */
-export function popupRect(popup, format) {
+export function popupRect(popup, format, squash = 1) {
   const own = popup.window?.[format];
   if (own) return own;
-  if (format === "phone") return popupRect(popup, "portrait");
+  if (format === "phone") {
+    // plus allongé que la tablette : la fenêtre garde sa forme, la place en trop reste en bas
+    const upright = popupRect(popup, "portrait");
+    return upright && [upright[0], upright[1] * squash, upright[2], upright[3] * squash];
+  }
   const base = popup.window?.landscape;
   if (!base) return null;
   const [, y, w, h] = base;
