@@ -68,6 +68,7 @@ internal fun Dashboard.build(widget: JSONObject, inGroup: Boolean): View? = when
     "vacuum" -> vacuum(widget, inGroup)
     "media" -> media(widget, inGroup)
     "remote", "src_nav" -> remote(widget, inGroup)
+    "volume" -> volumeCard(widget, inGroup)
     "src_keyboard" -> srcKeyboard(widget, inGroup)
     "src_player" -> srcPlayer(widget, inGroup)
     "time" -> time(widget, inGroup)
@@ -1123,13 +1124,47 @@ private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
             }
             box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        "pad" -> box.addView(touchpad(::press), LinearLayout.LayoutParams(context.dp(sized(widget, 280)), context.dp(sized(widget, 190))))
+        // toute la largeur, et toute la hauteur que la case laisse
+        "pad" -> box.addView(touchpad(::press), LinearLayout.LayoutParams(MATCH_PARENT, context.dp(sized(widget, 190)), 1f))
     }
     val wanted = if (widget.has("remote_keys")) widget.strings("remote_keys") else listOf("BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE")
     REMOTE_KEYS.filter { it.first in wanted }.chunked(5).forEachIndexed { index, keys ->
         val line = context.row()
         keys.forEach { (command, icon) -> line.addView(square(icon, sized(widget, 34)) { press(command) }) }
         box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(if (index == 0) 8 else 6) })
+    }
+    return box
+}
+
+private fun Dashboard.volumeCard(widget: JSONObject, inGroup: Boolean): View {
+    val box = card(inGroup)
+    box.gravity = Gravity.CENTER_VERTICAL
+    val entity = widget.optString("entity")
+    val size = sized(widget, 36)
+    val line = context.row().apply { gravity = Gravity.CENTER_VERTICAL }
+    val mute = square("volume-high", size) { actions.send(widget, "mute") }
+    if (widget.optBoolean("mute_button", true)) line.addView(mute)
+    val steps = widget.optBoolean("volume_buttons", true)
+    if (steps) line.addView(square("volume-minus", size) { actions.send(widget, "volume_down") })
+    val slider = Slider(context, false, accent)
+    slider.fill = skin.slider
+    slider.track = skin.track
+    line.addView(slider, LinearLayout.LayoutParams(0, context.dp(size), 1f).apply { leftMargin = context.dp(8) })
+    if (steps) line.addView(square("volume-plus", size) { actions.send(widget, "volume_up") })
+    val level = context.text("", 13, bold = true).apply { gravity = Gravity.END; minWidth = context.dp(46) }
+    if (widget.optBoolean("show_level", true)) line.addView(level, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = context.dp(8) })
+    box.addView(line, MATCH_PARENT, WRAP_CONTENT)
+    slider.onCommit = { actions.send(widget, "volume", JSONObject().put("volume", (it * 100).roundToInt())) }
+    watch(listOf(entity)) {
+        val s = state(entity)
+        val value = (s.number("volume_level") ?: 0.0).toFloat()
+        if (!slider.dragging) slider.value = value
+        level.text = "${(value * 100).roundToInt()} %"
+        Mdi.set(mute, if (s.attrs.optBoolean("is_volume_muted")) "volume-off" else "volume-high")
+        // appareil éteint : la carte s'efface, sa place reste
+        val asleep = widget.optBoolean("collapsible") && s.state in listOf("off", "standby", "unavailable", "unknown")
+        line.visibility = if (asleep) View.INVISIBLE else View.VISIBLE
+        box.alpha = if (asleep) 0f else 1f
     }
     return box
 }

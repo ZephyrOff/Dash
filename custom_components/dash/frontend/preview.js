@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.10.0";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.10.0";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.10.1";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.10.1";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -11,7 +11,10 @@ export const DEVICES = {
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // « nom » : Material Design Icons ; « pack:nom » : pack ajouté à Home Assistant
-export const icon = (n) => `<ha-icon icon="${String(n).includes(":") ? "" : "mdi:"}${esc(n)}"></ha-icon>`;
+/** Image servie par Home Assistant (dossier www) utilisée comme icône. */
+export const isImageIcon = (n) => /^\/local\/[^?#\\]+\.(png|jpe?g|webp|gif)$/i.test(String(n)) && !String(n).includes("..");
+
+export const icon = (n) => isImageIcon(n) ? `<img class="iicon" src="${esc(n)}" alt="">` : `<ha-icon icon="${String(n).includes(":") ? "" : "mdi:"}${esc(n)}"></ha-icon>`;
 
 const rgba = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
 const num = (v) => (v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Number(v));
@@ -431,6 +434,11 @@ function content(w, ctx) {
         <div class="transport">${square("skip-previous")}<span class="square big">${icon(s === "playing" ? "pause" : "play")}</span>${square("skip-next")}</div>
         <div class="fanrow">${muteKey}${slider(volume, accent)}${a.source_list?.length ? square("import") : ""}</div>`, `${dim};${sized}`, "media ctl");
     }
+    case "volume": {
+      const level = Math.round((a.volume_level ?? 0) * 100);
+      const asleep = w.collapsible && ["off", "standby", "unavailable", "unknown"].includes(s);
+      return card(`<div class="fanrow">${w.mute_button === false ? "" : square(a.is_volume_muted ? "volume-off" : "volume-high", a.is_volume_muted)}${w.volume_buttons === false ? "" : square("volume-minus")}${slider(level, accent)}${w.volume_buttons === false ? "" : square("volume-plus")}${w.show_level === false ? "" : `<b class="level">${level} %</b>`}</div>`, `${asleep ? "opacity:.25" : dim};${sized}`, "ctl");
+    }
     case "src_keyboard":
       return card(`<div class="transport"><span class="chip srckb">${icon("keyboard")} ${esc(w.name || "Clavier de la Shield")}</span></div>`, `${dim};${sized}`, "ctl");
     case "src_player": {
@@ -695,6 +703,7 @@ export const PREVIEW_CSS = `
 .screen .zoom{position:relative;container-type:size}
 .screen .back{position:absolute;inset:0}
 .screen ha-icon{display:flex}
+.screen .iicon{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);object-fit:contain}
 .screen .cols{position:absolute;inset:0;display:flex;box-sizing:border-box}
 .screen .it.cimg>.card{position:relative;overflow:hidden;isolation:isolate}
 .screen .it.cimg>.card::before,.screen .it.cimg>.card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
@@ -816,6 +825,9 @@ export const PREVIEW_CSS = `
 .screen .fanrow .square{margin-left:0}
 .screen .touchpad{height:calc(190px * var(--k,1));margin:6px auto;max-width:calc(280px * var(--k,1));border-radius:22px;background:var(--btn,#ffffff12);color:var(--btntext,inherit);display:flex;align-items:center;justify-content:center;opacity:.9}
 .screen .keys{flex-wrap:wrap}
+.screen .level{min-width:44px;text-align:right;font-size:13px}
+.screen .touchpad{max-width:none!important;width:100%}
+.screen .cell>.it>.card>.touchpad{flex:1 1 auto;max-height:none;height:auto;min-height:60px}
 .screen .srckb{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;min-height:48px;font-size:15px;font-weight:600}
 .screen .progress{height:6px;border-radius:3px;background:var(--track,#ffffff22);margin-top:10px;overflow:hidden}
 .screen .progress i{display:block;height:100%}

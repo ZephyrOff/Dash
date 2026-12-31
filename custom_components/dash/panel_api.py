@@ -13,7 +13,8 @@ from .const import ALARM_MODES, DOMAIN, ELEMENT_COLORS, ENTITY_KEYS, ENTITY_LIST
 from .hub import iter_widgets
 
 # « nom » (Material Design Icons) ou « pack:nom » (pack d'icônes ajouté à HA)
-ICON = vol.Match(r"^([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{0,80}$")
+# nom d'icône, ou image du dossier www de Home Assistant
+ICON = vol.Match(r"^(([a-z0-9_-]{1,30}:)?[A-Za-z0-9_-]{0,80}|/local/(?!.*\.\.)[^?#\\]{1,200}\.(png|jpe?g|webp|gif|PNG|JPE?G|WEBP|GIF))$")
 # dessin d'une icône de pack, relevé par le panneau : la tablette ne peut pas exécuter le pack
 SHAPE = vol.Schema(
     {
@@ -201,6 +202,7 @@ BASE_WIDGET = {
     vol.Optional("remote_nav"): vol.In(["arrows", "pad", "none"]),
     vol.Optional("long_press"): bool,
     vol.Optional("auto_open"): bool,
+    **{vol.Optional(k): bool for k in ("volume_buttons", "show_level", "collapsible")},
     vol.Optional("remote_keys"): vol.All([vol.In(REMOTE_COMMANDS)], vol.Length(max=20)),
 }
 INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)]})

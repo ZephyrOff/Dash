@@ -5,7 +5,7 @@ export const ROW = 8;
 export const FORMATS = [["landscape", "Horizontale"], ["portrait", "Verticale"], ["phone", "Téléphone"]];
 
 // taille d'un widget qu'on ajoute : [largeur en cases, hauteur en pas]
-const HEIGHTS = { clock: 14, date: 8, pill: 6, title: 6, banner: 10, sensor: 18, camera: 28, media: 44, remote: 40, src_nav: 36, src_keyboard: 10, src_player: 24, light: 14, strip: 14,
+const HEIGHTS = { clock: 14, date: 8, pill: 6, title: 6, banner: 10, sensor: 18, camera: 28, media: 44, remote: 40, src_nav: 36, src_keyboard: 10, src_player: 24, volume: 10, light: 14, strip: 14,
   toggle: 10, shortcut: 12, app: 12, source: 12, scene: 12, cover: 16, weather: 24, calendar: 36, agenda: 24, alarm: 30, historygraph: 24, room: 16 };
 const NARROW = ["shortcut", "app", "source", "scene", "pill"];
 
@@ -32,19 +32,21 @@ export function spot(placed, w, h) {
 
 /** Position de chaque widget de la page pour ce format : celle enregistrée, sinon calculée. */
 export function resolve(page, format) {
+  // le téléphone non réglé est la version verticale, à l'identique
+  if (format === "phone" && !page.layout?.phone) return resolve(page, "portrait");
   const widgets = page.cols.flat();
   const stored = page.layout?.[format] || {};
   const out = new Map();
   for (const w of widgets) if (stored[w.id]) out.set(w.id, stored[w.id]);
   const missing = widgets.filter((w) => !out.has(w.id));
   if (!missing.length) return out;
-  const base = format === "landscape" ? null : resolve(page, "landscape");
+  const base = format === "landscape" ? null : resolve(page, format === "phone" ? "portrait" : "landscape");
   if (base) missing.sort((a, b) => base.get(a.id)[1] - base.get(b.id)[1] || base.get(a.id)[0] - base.get(b.id)[0]);
   for (const widget of missing) {
     let [w, h] = defaultSize(widget);
     if (base) {
       const from = base.get(widget.id);
-      w = from[2] <= (format === "phone" ? 8 : 12) ? 12 : COLS;
+      w = format === "phone" ? from[2] : from[2] <= 12 ? 12 : COLS;
       h = from[3];
     }
     out.set(widget.id, spot([...out.values()], w, h));
@@ -56,10 +58,11 @@ export function resolve(page, format) {
 export function popupRect(popup, format) {
   const own = popup.window?.[format];
   if (own) return own;
+  if (format === "phone") return popupRect(popup, "portrait");
   const base = popup.window?.landscape;
   if (!base) return null;
   const [, y, w, h] = base;
-  const width = format === "phone" ? 100 : Math.max(w, 80);
+  const width = Math.max(w, 80);
   return [(100 - width) / 2, y, width, h];
 }
 

@@ -61,6 +61,20 @@ async def async_load_image(hass: HomeAssistant, image_id: str) -> str | None:
     return await hass.async_add_executor_job(_load, _folder(hass) / f"{image_id}.jpg")
 
 
+def _read_local(root: Path, relative: str) -> str | None:
+    """Fichier du dossier www, sans jamais en sortir, et de taille raisonnable."""
+    base = root.resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size > 2_000_000:
+        return None
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+async def async_load_local(hass: HomeAssistant, url: str) -> str | None:
+    """Image désignée par son adresse /local/…, telle quelle (la transparence est gardée)."""
+    return await hass.async_add_executor_job(_read_local, Path(hass.config.path("www")), url.removeprefix("/local/"))
+
+
 async def async_entity_picture(hass: HomeAssistant, entity_id: str) -> str | None:
     """Vue d'une caméra, d'une entité image, ou pochette d'un lecteur."""
     domain = entity_id.split(".")[0]

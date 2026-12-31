@@ -24,7 +24,7 @@ from homeassistant.helpers.template import Template
 
 from .actions import ActionError, build_calls, more_info_entity
 from .extras import area_names, atom_entities, atom_feed, entity_labels, toggle_label
-from .assets import async_entity_picture, async_events, async_forecast, async_history, async_load_image
+from .assets import async_entity_picture, async_events, async_forecast, async_history, async_load_image, async_load_local
 from .const import (
     ATTRIBUTES,
     DEFAULT_PROFILE,
@@ -90,6 +90,14 @@ def iter_templates(profile: dict):
                 source = widget.get(field, "")
                 if "{{" in source or "{%" in source:
                     yield widget, field, source
+
+
+def icon_paths(profile: dict) -> set[str]:
+    """Images du dossier www que le profil utilise comme icônes."""
+    found = [*profile.get("pages", []), *profile.get("popups", [])]
+    for widget in iter_widgets(profile):
+        found += [widget, *widget.get("members", []), *widget.get("rules", []), *widget.get("lines", [])]
+    return {i for item in found for k in ("icon", "button_icon") if isinstance(item, dict) and str(i := item.get(k, "")).startswith("/local/")}
 
 
 def widget_images(profile: dict) -> set[str]:
@@ -315,6 +323,10 @@ class Hub:
         kind = message.get("type")
         if kind == "image":
             image_id = str(message.get("id", ""))
+            if image_id.startswith("/local/"):
+                if image_id not in icon_paths(self.profile_of(device_id)):
+                    return None
+                return {"type": "image", "id": image_id, "data": await async_load_local(self.hass, image_id)}
             if image_id not in widget_images(self.profile_of(device_id)):
                 return None
             return {"type": "image", "id": image_id, "data": await async_load_image(self.hass, image_id)}

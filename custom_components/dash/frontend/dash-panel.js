@@ -1,8 +1,8 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, screenHTML } from "./preview.js?v=0.10.0";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.0";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.0";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.1";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.1";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.1";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.1";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -598,11 +598,12 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.1");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
-    box.innerHTML = `<div class="card sheet"><div class="row"><input data-search placeholder="Chercher : lampe, volet, sofa…" aria-label="Chercher une icône"><button data-closeicons>Fermer</button></div><p class="muted"></p><div class="icons"></div></div>`;
+    box.innerHTML = `<div class="card sheet"><div class="row"><input data-search placeholder="Chercher : lampe, volet, sofa…" aria-label="Chercher une icône"><button data-closeicons>Fermer</button></div>
+      <div class="row"><input data-iconpath placeholder="Ou une image de Home Assistant : /local/custom_icon/horizons.png" aria-label="Chemin d'une image"><button data-usepath>Utiliser</button></div><p class="muted" data-iconnote></p><p class="muted"></p><div class="icons"></div></div>`;
     // packs ajoutés à Home Assistant (hue, etc.)
     const packs = {};
     for (const [prefix, pack] of Object.entries(window.customIcons || {})) {
@@ -1589,6 +1590,17 @@ class DashPanel extends HTMLElement {
         this.closeIcons();
         return this.changed();
       }
+      if (button?.dataset.usepath !== undefined) {
+        const typed = this.picker.box.querySelector("[data-iconpath]").value.trim();
+        if (!isImageIcon(typed)) {
+          this.picker.box.querySelector("[data-iconnote]").textContent = "Chemin attendu : /local/…, fichier PNG, JPG, WebP ou GIF (dossier www de Home Assistant).";
+          return;
+        }
+        this.snap();
+        this.iconTarget(this.picker.target).icon = typed;
+        this.closeIcons();
+        return this.changed();
+      }
       // « Fermer », ou un clic à côté de la fenêtre
       if (button || event.composedPath()[0] === this.picker.box) this.closeIcons();
       return;
@@ -1787,6 +1799,18 @@ class DashPanel extends HTMLElement {
       case "dup": {
         this.snap();
         const copy = freshIds(clone(found.w));
+        // placement libre : la copie garde la taille de la carte, dans chaque format réglé
+        if (this.free && !found.group) {
+          this.places();
+          for (const places of Object.values(this.page.layout)) {
+            if (!places[found.w.id]) continue;
+            const [x, y, width, height] = places[found.w.id];
+            const others = Object.values(places);
+            const near = [[x + width, y, width, height], [x, y + height, width, height]]
+              .find((p) => p[0] + p[2] <= COLS && !others.some((o) => clash(o, p)));
+            places[copy.id] = near || spot(others, width, height);
+          }
+        }
         found.list.splice(found.i + 1, 0, copy);
         this.sel = copy.id; return this.changed();
       }

@@ -338,8 +338,9 @@ def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> l
             return _option(hass, widget.get("floor_entity"), data.get("option"))
     if kind == "src_keyboard":
         return _keyboard(entity, state, action, data)
-    if kind in ("media", "src_player"):
-        simple = {"play_pause": "media_play_pause", "previous": "media_previous_track", "next": "media_next_track"}
+    if kind in ("media", "src_player", "volume"):
+        simple = {"play_pause": "media_play_pause", "previous": "media_previous_track", "next": "media_next_track",
+                  "volume_up": "volume_up", "volume_down": "volume_down"}
         if action in simple:
             return [("media_player", simple[action], target)]
         if action == "power":

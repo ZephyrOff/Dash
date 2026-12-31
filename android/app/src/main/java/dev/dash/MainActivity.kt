@@ -99,6 +99,8 @@ class MainActivity : Activity(), Link.Listener, Actions {
 
     /* ---------- cycle de vie ---------- */
     override fun onCreate(savedInstanceState: Bundle?) {
+        // icônes « /local/… » : des images de Home Assistant, demandées comme les autres
+        Mdi.loader = { name, done -> image(name, done) }
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)

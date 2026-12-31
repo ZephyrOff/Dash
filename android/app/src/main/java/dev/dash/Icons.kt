@@ -2,6 +2,7 @@
 package dev.dash
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -15,6 +16,7 @@ import android.text.style.ReplacementSpan
 import android.view.Gravity
 import android.widget.TextView
 import org.json.JSONObject
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -69,6 +71,23 @@ object Mdi {
         ?: shapes[name]?.let { shape -> SpannableString("\u25a1").apply { setSpan(ShapeSpan(shape), 0, 1, 0) } }
         ?: codes["help-circle-outline"]
 
+    /** Va chercher une image de Home Assistant (/local/…) ; branché par l'activité. */
+    var loader: ((String, (Bitmap) -> Unit) -> Unit)? = null
+    private val waiting = WeakHashMap<TextView, String>()
+
+    private fun picture(bitmap: Bitmap?) = SpannableString("\u25a1").apply { setSpan(PictureSpan(bitmap), 0, 1, 0) }
+
+    private fun show(view: TextView, name: String) {
+        if (!name.startsWith("/local/")) {
+            waiting.remove(view)
+            view.text = glyph(name)
+            return
+        }
+        waiting[view] = name
+        view.text = picture(null)
+        loader?.invoke(name) { if (waiting[view] == name) view.text = picture(it) }
+    }
+
     fun view(context: Context, name: String, size: Int, color: Int = Color.WHITE) = IconView(context).apply {
         load(context)
         typeface = font
@@ -76,10 +95,30 @@ object Mdi {
         setTextColor(color)
         gravity = Gravity.CENTER
         includeFontPadding = false
-        text = glyph(name)
+        show(this, name)
     }
 
-    fun set(view: TextView, name: String) { view.text = glyph(name) }
+    fun set(view: TextView, name: String) = show(view, name)
+}
+
+/** Image à la place d'un caractère : à la taille du texte, avec ses propres couleurs. */
+private class PictureSpan(private val bitmap: Bitmap?) : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        val size = paint.textSize.toInt()
+        fm?.let { it.ascent = -size; it.top = -size; it.descent = 0; it.bottom = 0 }
+        return size
+    }
+
+    override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        val image = bitmap ?: return
+        val size = paint.textSize
+        val scale = size / max(image.width, image.height)
+        val width = image.width * scale
+        val height = image.height * scale
+        val left = x + (size - width) / 2
+        val upper = (top + bottom) / 2f - height / 2
+        canvas.drawBitmap(image, null, RectF(left, upper, left + width, upper + height), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = paint.alpha })
+    }
 }
 
 class Shape(val path: Path, val secondary: Path?, val box: RectF) {

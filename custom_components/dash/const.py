@@ -42,6 +42,7 @@ WIDGET_DOMAINS = {
     "src_nav": ("remote",),
     "src_keyboard": ("media_player",),
     "src_player": ("media_player",),
+    "volume": ("media_player",),
     "time": (),
     "date": (),
     "calendar": (),

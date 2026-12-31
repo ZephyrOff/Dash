@@ -16,7 +16,7 @@ object Grid {
 
     private val heights = mapOf(
         "clock" to 14, "date" to 8, "pill" to 6, "title" to 6, "banner" to 10, "sensor" to 18, "camera" to 28, "media" to 44,
-        "remote" to 40, "src_nav" to 36, "src_keyboard" to 10, "src_player" to 24, "light" to 14, "strip" to 14, "toggle" to 10, "shortcut" to 12, "app" to 12, "source" to 12, "scene" to 12,
+        "remote" to 40, "src_nav" to 36, "src_keyboard" to 10, "src_player" to 24, "volume" to 10, "light" to 14, "strip" to 14, "toggle" to 10, "shortcut" to 12, "app" to 12, "source" to 12, "scene" to 12,
         "cover" to 16, "weather" to 24, "calendar" to 36, "agenda" to 24, "alarm" to 30, "historygraph" to 24, "room" to 16,
     )
     private val narrow = listOf("shortcut", "app", "source", "scene", "pill")
@@ -42,13 +42,16 @@ object Grid {
         val window = popup.optJSONObject("window") ?: return null
         fun read(a: org.json.JSONArray) = FloatArray(4) { a.getDouble(it).toFloat() }
         window.optJSONArray(format)?.let { return read(it) }
+        if (format == "phone") return popupRect(popup, "portrait")
         val base = window.optJSONArray("landscape")?.let { read(it) } ?: return null
-        val width = if (format == "phone") 100f else maxOf(base[2], 80f)
+        val width = maxOf(base[2], 80f)
         return floatArrayOf((100 - width) / 2, base[1], width, base[3])
     }
 
     /** Position de chaque widget : celle enregistrée pour ce format, sinon calculée. */
     fun resolve(page: JSONObject, format: String): LinkedHashMap<String, Place> {
+        // le téléphone non réglé est la version verticale, à l'identique
+        if (format == "phone" && page.optJSONObject("layout")?.has("phone") != true) return resolve(page, "portrait")
         val cols = page.getJSONArray("cols")
         val widgets = (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }
         val stored = page.optJSONObject("layout")?.optJSONObject(format)
@@ -59,14 +62,14 @@ object Grid {
         }
         var missing = widgets.filter { it.getString("id") !in out }
         if (missing.isEmpty()) return out
-        val base = if (format == "landscape") null else resolve(page, "landscape")
+        val base = if (format == "landscape") null else resolve(page, if (format == "phone") "portrait" else "landscape")
         if (base != null) missing = missing.sortedWith(compareBy({ base[it.getString("id")]!!.y }, { base[it.getString("id")]!!.x }))
         for (widget in missing) {
             val id = widget.getString("id")
             var (w, h) = size(widget)
             if (base != null) {
                 val from = base[id]!!
-                w = if (from.w <= (if (format == "phone") 8 else 12)) 12 else COLS
+                w = if (format == "phone") from.w else if (from.w <= 12) 12 else COLS
                 h = from.h
             }
             out[id] = spot(out.values, w, h)

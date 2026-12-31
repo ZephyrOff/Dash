@@ -58,6 +58,12 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.10.1
+
+- **Carte Volume** : muet, curseur, boutons − et +, niveau en %, et masquage quand l'appareil est éteint.
+- **Icônes image** : dans le choix d'icône, un chemin comme `/local/custom_icon/horizons.png` (PNG, JPG, WebP ou GIF du dossier `www`).
+- **Trackpad** sur toute la carte, **duplication** à la même taille, et format **téléphone** : sans réglage propre, il reprend exactement la version verticale.
+
 ## Nouveau en 0.10.0
 
 Cartes et actions pour [SRC - Shield Remote Center](https://github.com/ZephyrOff/Shield-Remote-Center), dans la catégorie « Shield (SRC) » :

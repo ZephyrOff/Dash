@@ -151,6 +151,9 @@ export const TYPES = {
     f: [["auto_open", "Ouvrir quand un champ de saisie s'affiche sur la TV", "bool", false]] },
   src_player: { n: "Shield : lecteur", i: "play-box-outline", cat: "Shield (SRC)", d: ["media_player"], name: "Titre au repos", noIcon: true, add: { span: 6, art: true },
     f: [["art", "Pochette", "bool", true], F.buttons] },
+  volume: { n: "Volume", i: "volume-high", cat: "Média", d: ["media_player"], noIcon: true, add: {},
+    f: [["mute_button", "Bouton muet", "bool", true], ["volume_buttons", "Boutons − et +", "bool", true], ["show_level", "Niveau en %", "bool", true],
+      ["collapsible", "Masquer quand l'appareil est éteint", "bool", false], F.buttons] },
   app: { n: "Application", i: "apps", cat: "Média", d: ["remote", "media_player"], name: "Nom", add: { name: "Application", icon: "apps", span: 3 }, f: [["activity", "Application (ex. com.netflix.ninja)", "text"], ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
   source: { n: "Source", i: "video-input-hdmi", cat: "Média", d: ["media_player", "select", "input_select"], name: "Nom affiché", add: { span: 4 }, f: [["source", "Source à sélectionner", "source"], F.color, ...F.text.slice(0, 2), ["text_valign", "Position verticale", "select", [["middle", "Au milieu"], ["top", "En haut"], ["bottom", "En bas"]]]] },
 };
@@ -173,7 +176,7 @@ export const TEMPLATE_TYPES = ["toggle", "pill", "notif", "title"];
 
 // couleurs par élément : [clé, libellé, widgets concernés]
 const SLIDERS = ["light", "strip", "cover", "fan", "media"];
-const BUTTONS = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_player"];
+const BUTTONS = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_player", "volume"];
 const BUBBLES = ["light", "strip", "lightall", "sensor", "toggle", "cover", "climate", "fan", "plug", "room", "notif", "scene", "allscenes"];
 const TILES = ["shortcut", "app", "source"];
 export const ELEMENTS = [
@@ -328,5 +331,5 @@ export const COMPOSABLE = ["toggle", "source", "app", "shortcut", "scene", "sens
 // cartes à icône et textes, dont on règle taille, couleur et graisse
 export const DRESSABLE = [...COMPOSABLE, "light", "strip", "lightall", "cover", "climate", "fan", "room"];
 // cartes à boutons
-export const BUTTONED = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_keyboard", "src_player"];
+export const BUTTONED = ["light", "strip", "cover", "climate", "fan", "vacuum", "media", "remote", "src_nav", "src_keyboard", "src_player", "volume"];
 export const hasComposer = (type) => DRESSABLE.includes(type) || BUTTONED.includes(type);
