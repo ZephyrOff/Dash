@@ -1,8 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.10.3";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.10.3";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.10.3";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.10.3";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.0";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.0";
+import { convert } from "./yaml-import.js?v=0.11.0";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.0";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.0";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -356,7 +357,7 @@ class DashPanel extends HTMLElement {
         <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>
       </header>
       ${this.error ? `<div class="error">${esc(this.error)}</div>` : ""}
-      <main class="${this.tab}">${body}</main>${this.widgetPicker ? this.pickerView() : ""}${this.composer ? this.composerView() : ""}`;
+      <main class="${this.tab}">${body}</main>${this.widgetPicker ? this.pickerView() : ""}${this.yaml ? this.yamlView() : ""}${this.composer ? this.composerView() : ""}`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
@@ -470,6 +471,7 @@ class DashPanel extends HTMLElement {
         <div class="center">
           <div class="bar tools">
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
+            <button data-act="yaml-open" title="Convertir une carte Lovelace en widgets Dash">Importer du YAML</button>
             ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : v === "phone" ? " (= verticale)" : " (auto)"}</button>`).join("")}</span>
             ${this.format === "phone" && this.free && !g.layout?.phone ? '<button data-act="own-phone">Disposer le téléphone à part</button>' : ""}
             ${this.format !== "landscape" && (g.layout?.[this.format] || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
@@ -601,7 +603,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.10.3");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.0");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1540,6 +1542,60 @@ class DashPanel extends HTMLElement {
       <div class="grid">${shown}</div></div></div>`;
   }
 
+  /* ---------- import d'une carte Lovelace ---------- */
+  yamlView() {
+    const { text, result, error, busy } = this.yaml;
+    const found = result && `<div class="yfound">${result.widgets.length
+      ? `<b>${result.widgets.length} widget(s) :</b><ul>${result.widgets.map((w) => `<li>${esc(TYPES[w.type].n)}${w.name || w.entity || w.source ? ` · ${esc(w.name || w.entity || w.source)}` : ""}</li>`).join("")}</ul>`
+      : "<b>Rien à ajouter.</b>"}${result.notes.length ? `<b>Non repris ou à vérifier :</b><ul class="ynotes">${result.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>`;
+    return `<div class="modal" data-act="yaml-close"><div class="dialog yaml" data-stay>
+      <div class="dhead"><b>Importer une carte Lovelace</b><button data-act="yaml-close">✕</button></div>
+      <textarea data-yaml spellcheck="false" placeholder="Colle le YAML d'une carte, d'une liste de cartes ou d'une vue (cards:)">${esc(text)}</textarea>
+      ${error ? `<p class="warn">${esc(error)}</p>` : ""}${found || ""}
+      <div class="yfoot"><button data-act="yaml-read" ${busy ? "disabled" : ""}>Analyser</button>
+      <button class="primary" data-act="yaml-add" ${result?.widgets.length ? "" : "disabled"}>Ajouter</button></div></div></div>`;
+  }
+
+  async readYaml() {
+    const yaml = this.yaml;
+    if (!yaml.text.trim()) return;
+    yaml.busy = true;
+    yaml.error = "";
+    yaml.result = null;
+    this.render();
+    try {
+      const { documents } = await this._hass.callWS({ type: "dash/yaml_parse", yaml: yaml.text });
+      yaml.result = convert(documents);
+    } catch (e) {
+      yaml.error = `YAML illisible : ${e.message || e.code || e}`;
+    }
+    yaml.busy = false;
+    if (this.yaml === yaml) this.render();
+  }
+
+  /** Ajoute les widgets convertis après les autres ; en placement libre, à la première place libre. */
+  addImported(widgets) {
+    this.snap();
+    const free = this.free;
+    const places = free && this.places();
+    for (const found of widgets) {
+      const w = { id: uid("w"), span: 12, ...clone(found) };
+      const columns = this.page.cols;
+      if (free) {
+        const [width, height] = defaultSize(w);
+        const wide = found.span ? found.span * 2 : width;
+        const others = Object.values(places);
+        places[w.id] = spot(others, this.layoutKey() === "phone" ? Math.max(12, wide) : wide, height);
+        delete w.span;
+        columns[0].push(w);
+      } else columns.reduce((a, c) => (c.length < a.length ? c : a)).push(w);
+      this.sel = w.id;
+    }
+    if (free) this.page.layout[this.layoutKey()] = places;
+    this.yaml = null;
+    this.changed();
+  }
+
   filterPicker() {
     const root = this.shadowRoot;
     const q = (root.querySelector("[data-picker-q]")?.value || "").trim().toLowerCase();
@@ -1558,6 +1614,10 @@ class DashPanel extends HTMLElement {
     const el = event.composedPath()[0];
     if (el.dataset.search !== undefined) return this.searchIcons(el.value);
     if (el.dataset.pickerQ !== undefined) return this.filterPicker();
+    if (el.dataset.yaml !== undefined) {
+      this.yaml.text = el.value;
+      return;
+    }
     if (el.dataset.list) {
       if (this.list?.input !== el) this.openList(el);
       return this.filterList(el.value);
@@ -1701,6 +1761,14 @@ class DashPanel extends HTMLElement {
       return this.render();
     }
     if (act === "picker") { this.widgetPicker = true; this.render(); return this.shadowRoot.querySelector("[data-picker-q]")?.focus(); }
+    if (act === "yaml-open") { this.yaml = { text: "" }; this.render(); return this.shadowRoot.querySelector("[data-yaml]")?.focus(); }
+    if (act === "yaml-close") {
+      if (event.composedPath()[0] !== el && el.classList.contains("modal")) return;
+      this.yaml = null;
+      return this.render();
+    }
+    if (act === "yaml-read") return this.readYaml();
+    if (act === "yaml-add") return this.addImported(this.yaml.result.widgets);
     if (act === "picker-close") {
       // un clic dans la fenêtre ne la ferme pas : seul le fond ou la croix le font
       if (el.classList.contains("modal") && event.composedPath()[0] !== el) return;
@@ -2243,6 +2311,10 @@ main.dash{max-width:none;padding:0;gap:0}
 #stage{position:relative;overflow:hidden}
 #device{position:absolute;top:0;left:0;transform-origin:0 0;background:#050506;border-radius:36px;padding:22px}
 #device .screen{border-radius:8px}
+.dialog.yaml{display:flex;flex-direction:column;gap:10px;max-width:720px;padding:16px;overflow:auto}
+.yaml textarea{min-height:240px;font:13px/1.45 monospace;resize:vertical}
+.yaml .yfound ul{margin:4px 0 10px;padding-left:20px}.yaml .ynotes{color:var(--warning-color,#ff9800)}
+.yaml .yfoot{display:flex;gap:8px;justify-content:flex-end}
 .picker{position:fixed;inset:0;z-index:20;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px}
 .sheet{width:min(760px,100%);height:min(620px,100%);display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
 .sheet input{flex:1}.sheet p{margin:0}

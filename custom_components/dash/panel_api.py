@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from functools import wraps
+import json
 
 import voluptuous as vol
+import yaml
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
@@ -315,6 +317,23 @@ def _with_hub(func):
     return wrapper
 
 
+def _parse_yaml(text: str) -> list:
+    """Documents d'un YAML collé, en valeurs que le WebSocket sait transmettre."""
+    return json.loads(json.dumps([d for d in yaml.safe_load_all(text) if d is not None], default=str))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "dash/yaml_parse", vol.Required("yaml"): vol.All(str, vol.Length(max=50000))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_yaml_parse(hass, connection, msg):
+    try:
+        documents = await hass.async_add_executor_job(_parse_yaml, msg["yaml"])
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as err:
+        connection.send_error(msg["id"], "bad_yaml", str(err))
+        return
+    connection.send_result(msg["id"], {"documents": documents})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "dash/get"})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -477,6 +496,7 @@ async def ws_image_get(hass, hub, connection, msg):
 def async_register(hass: HomeAssistant) -> None:
     for command in (
         ws_get,
+        ws_yaml_parse,
         ws_pair_start,
         ws_device_update,
         ws_device_remove,
