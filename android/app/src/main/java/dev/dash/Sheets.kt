@@ -236,6 +236,9 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
     val type = widget.getString("type")
     val strip = !widget.has("target") && entity == widget.optString("entity") && (type == "strip" || (type == "light" && widget.optBoolean("gradient")))
     val readOnly = widget.optString("perm") == "read"
+    // bandeau avec des membres : un point par membre, et chaque point règle sa lumière
+    val segments = if (strip) widget.optJSONArray("members")?.objects().orEmpty().filter { it.optString("entity").startsWith("light.") } else emptyList()
+    val ids = segments.map { it.optString("entity") }
     val modes = buildList {
         if (strip) add("grad" to "gradient-horizontal")
         if (first.dimmable) add("bri" to "brightness-6")
@@ -256,7 +259,7 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
     }
 
     openSheet(title) { box ->
-        val value = text("", 38).apply { gravity = Gravity.CENTER }
+        val value = text("", 38).apply { gravity = Gravity.CENTER; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END }
         box.addView(value, MATCH_PARENT, dp(58))
         val stage = FrameLayout(this)
         val dial = minOf(dp(320), resources.displayMetrics.widthPixels - dp(56), resources.displayMetrics.heightPixels * 45 / 100).coerceAtLeast(dp(180))
@@ -272,11 +275,16 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
 
         // dégradé : une pastille par point ; la roue règle le point choisi
         val count = widget.optInt("points", if (type == "strip") widget.optInt("segments", 3) else 5).coerceIn(2, 9)
-        val stops = gradients[entity]?.takeIf { it.size == count }
-            ?: MutableList(count) { gradients[entity]?.getOrNull(it) ?: DEFAULT_STOPS[it % DEFAULT_STOPS.size] }.also { gradients[entity] = it }
+        /** Couleur actuelle d'un membre, s'il en annonce une. */
+        fun shade(i: Int) = State(states[ids[i]]).takeIf { it.on && it.attrs.has("rgb_color") }?.rgb
+        val names = segments.mapIndexed { i, m -> m.optString("name").ifEmpty { State(states[ids[i]]).name.ifEmpty { ids[i] } } }
+        val seen = MutableList(ids.size) { shade(it) }
+        val stops = if (ids.isNotEmpty()) MutableList(ids.size) { seen[it] ?: DEFAULT_STOPS[it % DEFAULT_STOPS.size] }
+            else gradients[entity]?.takeIf { it.size == count }
+                ?: MutableList(count) { gradients[entity]?.getOrNull(it) ?: DEFAULT_STOPS[it % DEFAULT_STOPS.size] }.also { gradients[entity] = it }
         var point = 0
         val bar = View(this)
-        val dots = row().apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0) }
+        val dots = column().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         box.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(28)).apply { topMargin = dp(10) })
         box.addView(dots)
 
@@ -286,7 +294,9 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
 
         lateinit var refresh: () -> Unit
         fun drawStops() {
-            bar.background = Gradient(stops.toIntArray(), dp(12).toFloat())
+            // un dégradé demande au moins deux couleurs
+            bar.background = Gradient((if (stops.size == 1) stops + stops else stops).toIntArray(), dp(12).toFloat())
+            if (mode == "grad" && ids.isNotEmpty()) value.text = names[point]
             dots.removeAllViews()
             stops.forEachIndexed { i, color ->
                 val dot = text("${i + 1}", 13, Color.BLACK, true).apply {
@@ -294,7 +304,9 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
                     background = round(color, dp(99).toFloat(), if (i == point) dp(3) else 0, Color.WHITE)
                     setOnClickListener { point = i; wheel.selected = i; wheel.show(stops[i]); drawStops() }
                 }
-                dots.addView(dot, LinearLayout.LayoutParams(dp(38), dp(38)).apply { setMargins(dp(3), 0, dp(3), 0) })
+                // sept pastilles par ligne
+                if (i % 7 == 0) dots.addView(row().apply { gravity = Gravity.CENTER; setPadding(0, if (i > 0) dp(6) else 0, 0, 0) })
+                (dots.getChildAt(dots.childCount - 1) as LinearLayout).addView(dot, LinearLayout.LayoutParams(dp(38), dp(38)).apply { setMargins(dp(3), 0, dp(3), 0) })
             }
             if (mode == "grad") wheel.marks = stops
         }
@@ -303,9 +315,20 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
         refresh = {
             val s = current()
             val busy = brightness.dragging || temperature.dragging || wheel.dragging
+            // une couleur changée ailleurs déplace son point
+            var moved = false
+            if (!wheel.dragging) ids.indices.forEach { i ->
+                val now = shade(i)
+                if (now != seen[i]) {
+                    seen[i] = now
+                    if (now != null) { stops[i] = now; moved = true }
+                }
+            }
+            if (moved) drawStops()
+            value.textSize = if (mode == "grad" && ids.isNotEmpty()) 24f else 38f
             if (!busy) value.text = when {
                 mode == "temp" -> s.number("color_temp_kelvin")?.let { "${it.roundToInt()} K" } ?: "Blanc"
-                mode == "grad" -> "${stops.size} points"
+                mode == "grad" -> if (ids.isEmpty()) "${stops.size} points" else names[point]
                 s.on -> "${s.brightness} %"
                 else -> "Éteint"
             }
@@ -347,6 +370,10 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
             if (mode == "grad") {
                 stops[point] = c
                 drawStops()
+                if (ids.isNotEmpty()) {
+                    live(widget, "on", data().put("target", ids[point]).put("rgb", JSONArray(listOf(Color.red(c), Color.green(c), Color.blue(c)))), released)
+                    return
+                }
                 // Zigbee2MQTT reçoit le dégradé complet : envoi au relâchement seulement
                 if (released) send(widget, "gradient", data().put("colors", JSONArray(stops.map { "#%06x".format(it and 0xFFFFFF) })))
                 return
@@ -373,6 +400,7 @@ private fun MainActivity.lightSheet(widget: JSONObject, entity: String) {
         sheetUpdate = { refresh() }
     }
     sheetEntity = entity
+    sheetAlso = ids.toSet()
 }
 
 /** Toutes les scènes proposées par le widget. */

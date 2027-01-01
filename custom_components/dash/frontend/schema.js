@@ -9,7 +9,7 @@ const F = {
   image: (label) => ["image", label, "image"],
   graph: [["graph", "Courbe en fond", "bool", false], ["graph_color", "Couleur de la courbe", "color"], ["graph_style", "Tracé de la courbe", "select", [["full", "Avancé (tous les détails)"], ["smooth", "Lissé"]]], ["graph_opacity", "Opacité de la courbe (%)", "range", [5, 100, 55]], ["hours", "Durée de la courbe", "number", [[6, "6 h"], [12, "12 h"], [24, "24 h"], [72, "3 jours"], [168, "7 jours"]]]],
   color: ["color", "Couleur", "color"],
-  members: [["members", "Membres (double appui pour les afficher)", "members"], ["expand", "Flèche pour déplier", "bool", true], ["members_bg", "Fond du volet des membres", "color"]],
+  members: [["members", "Membres (double appui pour les afficher ; bandeau à dégradé : un point de couleur par membre)", "members"], ["expand", "Flèche pour déplier", "bool", true], ["members_bg", "Fond du volet des membres", "color"]],
   swap: ["swap", "Inverser texte principal et secondaire", "bool", false],
   // alignement et masquage des textes d'une carte (« auto » : à gauche en ligne, centré en tuile)
   text: [["text_align", "Alignement du texte", "select", [["auto", "Automatique"], ["left", "À gauche"], ["center", "Au centre"], ["right", "À droite"]]],
@@ -122,10 +122,10 @@ export const TYPES = {
   battery: { n: "Batteries", i: "battery-70", cat: "Informations", name: "Titre (facultatif)", noIcon: true, f: [["entities", "Capteurs de batterie", "entities", ["sensor"]]] },
   camera: { n: "Caméra", i: "cctv", cat: "Informations", d: ["camera", "image"], noIcon: true },
   lightall: { n: "Toutes les lumières", i: "lightbulb-group", cat: "Lumières", add: { name: "Tout" }, f: [F.swap, ...F.text, ["entities", "Lumières commandées", "entities", ["light"]]] },
-  light: { n: "Lumière", i: "lightbulb", cat: "Lumières", d: ["light"], f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ["gradient", "Bandeau à dégradé (couleurs par segment dans « Plus d'infos »)", "bool", false], ...F.gradient((w) => w.gradient), ...F.members] },
+  light: { n: "Lumière", i: "lightbulb", cat: "Lumières", d: ["light"], f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ["gradient", "Bandeau à dégradé (couleurs par segment dans « Plus d'infos »)", "bool", false], ...F.gradient((w) => w.gradient && !w.members?.length), ...F.members] },
   strip: {
     n: "Bande LED à dégradé", i: "led-strip-variant", cat: "Lumières", d: ["light"], add: { points: 5, device_type: "hue" },
-    f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ...F.gradient(), ...F.members],
+    f: [F.swap, ...F.text, ["slider", "Curseur de luminosité", "bool", true], ...F.gradient((w) => !w.members?.length), ...F.members],
   },
   scene: { n: "Scène", i: "palette", cat: "Lumières", d: ["scene", "script"], add: { color: "#4f7a6a", color2: "#d9d3b0", span: 6 }, f: [["color", "Couleur de gauche", "color"], ["color2", "Couleur de droite", "color"]] },
   allscenes: { n: "Toutes les scènes", i: "dots-horizontal", cat: "Lumières", add: { name: "Toutes les scènes", span: 6 }, f: [["entities", "Scènes proposées", "entities", ["scene", "script"]]] },

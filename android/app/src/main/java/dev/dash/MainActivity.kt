@@ -59,6 +59,8 @@ class MainActivity : Activity(), Link.Listener, Actions {
     internal var sheet: View? = null
     internal var sheetUpdate: (() -> Unit)? = null
     internal var sheetEntity = ""
+    /** Autres entités dont le changement redessine la feuille ouverte. */
+    internal var sheetAlso = emptySet<String>()
     private var notice: View? = null
 
     /* popup ouvert : son propre Dashboard, pour que ses abonnements partent avec lui */
@@ -367,7 +369,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
                 states[entity] = message.optJSONObject("state")
                 dashboard?.update(entity)
                 popupBoard?.update(entity)
-                if (entity == sheetEntity) sheetUpdate?.invoke()
+                if (entity == sheetEntity || entity in sheetAlso) sheetUpdate?.invoke()
                 trigger(entity, before, states[entity]?.optString("s"))
             }
             "template" -> {
@@ -891,6 +893,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         sheet = null
         sheetUpdate = null
         sheetEntity = ""
+        sheetAlso = emptySet()
     }
 
     private fun askPin(minimum: Int = 4, title: String = "Code PIN", done: (String) -> Unit) {

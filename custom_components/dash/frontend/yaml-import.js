@@ -1,6 +1,6 @@
 // Import d'une carte Lovelace : son YAML (déjà lu) devient des widgets Dash natifs.
 // Ce qui n'a pas d'équivalent est signalé dans `notes`, jamais perdu en silence.
-import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.14.1";
+import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.15.0";
 
 const domain = (id) => String(id || "").split(".")[0];
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
