@@ -58,6 +58,20 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.11.5
+
+- **Icônes dans les cartes basses** : sur la tablette, elles ne sont plus coupées ni décalées vers le bas.
+
+## Nouveau en 0.11.4
+
+- **Petites tablettes** (8 pouces) : elles ne sont plus prises pour des téléphones et suivent la disposition choisie dans l'aperçu.
+
+## Nouveau en 0.11.3
+
+- **Pavés tactiles** : le doigt resté posé après un glissement répète la direction ; un doigt immobile envoie un appui long sur OK.
+- **Action « Ouvrir le clavier Shield (SRC) »** : n'importe quel bouton peut ouvrir le clavier.
+- **Icônes** : les images `/local/…` acceptent aussi le SVG.
+
 ## Nouveau en 0.11.0
 
 - **Importer du YAML** (à côté de « Ajouter un widget ») : une carte Lovelace devient des widgets Dash natifs, sans vue web. Pris en charge : button, tile, entity, entities, glance, light, thermostat, sensor, gauge, weather-forecast, history-graph, calendar, clock, heading, media-control, les cartes Mushroom courantes, les piles, grilles et conditions simples. Ce qui n'a pas d'équivalent (dont une partie de `card_mod`) est listé avant l'ajout.

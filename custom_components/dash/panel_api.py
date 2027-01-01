@@ -34,7 +34,7 @@ ENTITY = vol.Match(r"^[a-z_]+\.[a-z0-9_]+$")
 IMAGE = vol.Match(r"^([0-9a-f]{16})?$")
 ACTION = vol.Schema(
     {
-        vol.Required("action"): vol.In(["none", "toggle", "more-info", "navigate", "popup", "perform-action"]),
+        vol.Required("action"): vol.In(["none", "toggle", "more-info", "navigate", "popup", "perform-action", "keyboard"]),
         vol.Optional("page"): ID,
         vol.Optional("popup"): ID,
         vol.Optional("entity"): ENTITY,

@@ -254,6 +254,14 @@ def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> l
     if action == "gradient":
         return _gradient(hass, widget, data)
 
+    # clavier ouvert par l'action d'un bouton : la Shield est celle que l'action désigne, pas la tablette
+    if action in ("text", "submit") and (gesture := data.get("keyboard")) in GESTURES:
+        config = widget.get(f"{gesture}_action") or {}
+        entity = config.get("entity") or widget.get("entity") or ""
+        if config.get("action") != "keyboard" or not entity.startswith("media_player."):
+            raise ActionError("forbidden")
+        return _keyboard(entity, _state(hass, entity), action, data)
+
     if more := data.get("more"):
         entity = more_info_entity(widget, str(more))
         kind = MORE_KINDS.get((entity or "").split(".")[0])
@@ -355,7 +363,7 @@ def build_calls(hass: HomeAssistant, widget: dict, action: str, data: dict) -> l
     if kind in ("remote", "src_nav") and action == "key" and data.get("command") in REMOTE_COMMANDS:
         press = {**target, "command": data["command"]}
         # appui long : la touche reste enfoncée le temps que la Shield le reconnaisse
-        if data.get("hold") is True and kind == "src_nav" and widget.get("long_press", True):
+        if data.get("hold") is True and (kind == "remote" or widget.get("long_press", True)):
             press["hold_secs"] = 0.8
         return [("remote", "send_command", press)]
     if kind == "app" and action == "launch" and widget.get("activity"):

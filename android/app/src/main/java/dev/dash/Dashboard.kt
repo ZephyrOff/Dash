@@ -453,7 +453,8 @@ class Dashboard(
     /** Format de l'écran, qui choisit les positions d'une page libre. */
     private fun format(): String {
         val config = activity.resources.configuration
-        if (config.smallestScreenWidthDp < 600) return "phone"
+        // 500 et non 600 : une tablette de 8 pouces au zoom d'affichage élevé descend vers 530 dp
+        if (config.smallestScreenWidthDp < 500) return "phone"
         val screen = activity.resources.displayMetrics
         return if (screen.widthPixels > screen.heightPixels) "landscape" else "portrait"
     }

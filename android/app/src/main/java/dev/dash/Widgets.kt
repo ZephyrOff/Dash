@@ -1,6 +1,7 @@
 package dev.dash
 
 import kotlin.math.abs
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -388,7 +389,9 @@ private fun Dashboard.tile(widget: JSONObject, inGroup: Boolean): View {
     val down = when (widget.optString("text_valign")) { "top" -> Gravity.TOP; "bottom" -> Gravity.BOTTOM; else -> Gravity.CENTER_VERTICAL }
     box.gravity = across or down
     box.minimumHeight = context.dp(74)
-    box.setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
+    // centrée, la tuile n'a pas besoin de marge haute et basse : une case basse garde toute sa hauteur
+    val air = if (down == Gravity.CENTER_VERTICAL) 0 else context.dp(12)
+    box.setPadding(context.dp(4), air, context.dp(4), air)
     val entity = widget.optString("entity")
     val icon = if (type == "source" && widget.optString("icon").isEmpty()) null else Mdi.view(context, widget.optString("icon").ifEmpty { if (type == "app") "apps" else if (type == "toggle") "power" else "home" }, 26)
     val name = context.text("", 14, bold = true).apply { gravity = across }
@@ -1102,12 +1105,13 @@ private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
     val box = card(inGroup)
     box.gravity = Gravity.CENTER_HORIZONTAL
     fun press(command: String) = actions.send(widget, "key", JSONObject().put("command", command))
+    fun long(command: String) = actions.send(widget, "key", JSONObject().put("command", command).put("hold", true))
     fun key(icon: String, command: String, size: Int) = Mdi.view(context, icon, sized(widget, size)).apply {
         dressed(this, context.dp(20).toFloat(), 0x12FFFFFF)
         setOnClickListener { press(command) }
         // appui long sur la navigation SRC : la touche reste enfoncée côté Shield
         if (widget.getString("type") == "src_nav" && widget.optBoolean("long_press", true) && command.startsWith("DPAD_")) setOnLongClickListener {
-            actions.send(widget, "key", JSONObject().put("command", command).put("hold", true))
+            long(command)
             true
         }
     }
@@ -1125,7 +1129,7 @@ private fun Dashboard.remote(widget: JSONObject, inGroup: Boolean): View {
             box.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // toute la largeur, et toute la hauteur que la case laisse
-        "pad" -> box.addView(touchpad(::press), LinearLayout.LayoutParams(MATCH_PARENT, context.dp(sized(widget, 190)), 1f))
+        "pad" -> box.addView(touchpad({ press(it) }, { long(it) }, widget.optString("perm") != "pin", widget.getString("type") != "src_nav" || widget.optBoolean("long_press", true)), LinearLayout.LayoutParams(MATCH_PARENT, context.dp(sized(widget, 190)), 1f))
     }
     val wanted = if (widget.has("remote_keys")) widget.strings("remote_keys") else listOf("BACK", "HOME", "MENU", "SETTINGS", "MEDIA_PLAY_PAUSE")
     REMOTE_KEYS.filter { it.first in wanted }.chunked(5).forEachIndexed { index, keys ->
@@ -1257,8 +1261,11 @@ private fun Dashboard.srcPlayer(widget: JSONObject, inGroup: Boolean): View {
     return box
 }
 
-/** Pavé tactile : un glissement envoie une direction (répétée s'il est long), un simple toucher vaut OK. */
-private fun Dashboard.touchpad(press: (String) -> Unit): View {
+/**
+ * Pavé tactile. Un glissement envoie une direction ; le doigt resté posé la répète, comme une flèche tenue.
+ * Un toucher vaut OK, un doigt immobile un appui long sur OK.
+ */
+private fun Dashboard.touchpad(press: (String) -> Unit, long: (String) -> Unit, repeats: Boolean, longPress: Boolean): View {
     val pad = Mdi.view(context, "gesture-swipe", 30, SOFT)
     pad.background = round(skin.button ?: 0x12FFFFFF, context.dp(22).toFloat())
     val step = context.dp(70)
@@ -1266,21 +1273,60 @@ private fun Dashboard.touchpad(press: (String) -> Unit): View {
     var x = 0f
     var y = 0f
     var moved = false
+    var held = false
+    var direction = ""
+    var count = 0
+    val again = object : Runnable {
+        override fun run() {
+            // garde-fou : jamais de répétition sans fin
+            if (direction.isEmpty() || ++count > 150) return
+            press(direction)
+            pad.postDelayed(this, 160)
+        }
+    }
+    val center = Runnable {
+        if (!moved) {
+            held = true
+            pad.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            long("DPAD_CENTER")
+        }
+    }
+    fun release() {
+        direction = ""
+        pad.removeCallbacks(again)
+        pad.removeCallbacks(center)
+    }
+    pad.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+        override fun onViewDetachedFromWindow(view: View) = release()
+    })
     pad.setOnTouchListener { view, event ->
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                x = event.x; y = event.y; moved = false
+                release()
+                x = event.x; y = event.y; moved = false; held = false
                 view.parent.requestDisallowInterceptTouchEvent(true)
+                if (longPress && repeats) view.postDelayed(center, 500)
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 val dx = event.x - x
                 val dy = event.y - y
                 // premier pas dès un petit glissement, les suivants tous les `step`
-                if (maxOf(abs(dx), abs(dy)) > (if (moved) step else slop)) {
-                    press(if (abs(dx) > abs(dy)) { if (dx > 0) "DPAD_RIGHT" else "DPAD_LEFT" } else { if (dy > 0) "DPAD_DOWN" else "DPAD_UP" })
+                if (!held && maxOf(abs(dx), abs(dy)) > (if (moved) step else slop)) {
+                    direction = if (abs(dx) > abs(dy)) { if (dx > 0) "DPAD_RIGHT" else "DPAD_LEFT" } else { if (dy > 0) "DPAD_DOWN" else "DPAD_UP" }
+                    press(direction)
                     x = event.x; y = event.y; moved = true
-                } else if (event.actionMasked == MotionEvent.ACTION_UP && !moved) press("DPAD_CENTER")
+                    count = 0
+                    view.removeCallbacks(center)
+                    view.removeCallbacks(again)
+                    if (repeats) view.postDelayed(again, 450)
+                }
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    release()
+                    if (!moved && !held) press("DPAD_CENTER")
+                }
             }
+            MotionEvent.ACTION_CANCEL -> release()
         }
         true
     }

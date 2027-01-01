@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.2";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.2";
-import { convert } from "./yaml-import.js?v=0.11.2";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.2";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.2";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.5";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.5";
+import { convert } from "./yaml-import.js?v=0.11.5";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.5";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.5";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -603,7 +603,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.2");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.5");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -880,6 +880,9 @@ class DashPanel extends HTMLElement {
     }
     if (config.action === "toggle" || config.action === "more-info")
       detail = this.entityInput(config.action === "toggle" ? "Entité (vide : celle du widget)" : "Entité montrée (vide : celle du widget)", `${key}.entity`, config.entity, []);
+    if (config.action === "keyboard")
+      detail = this.entityInput("Shield visée (vide : celle du widget)", `${key}.entity`, config.entity, ["media_player"])
+        + (config.entity || String(w.entity || "").startsWith("media_player.") ? "" : '<p class="muted">Choisis la Shield : sans elle, le clavier ne s\'ouvre pas.</p>');
     if (shield) detail = this.shieldFields(key, config);
     else if (config.action === "perform-action") {
       const services = Object.entries(this._hass.services || {}).flatMap(([d, list]) => Object.keys(list).map((s) => `${d}.${s}`)).sort();
@@ -1063,10 +1066,10 @@ class DashPanel extends HTMLElement {
   refSize() {
     // la tablette appairée qui affiche ce profil donne la vraie taille ; sinon celle de l'aperçu
     const tablet = this.info.devices.map((d) => d.profile === this.profile.id && /^(\d+)x(\d+)$/.exec(d.screen_size || ""))
-      .find((m) => m && Math.min(+m[1], +m[2]) >= 600);
+      .find((m) => m && Math.min(+m[1], +m[2]) >= 500);
     const [, a, b] = tablet ? [0, +tablet[1], +tablet[2]] : this.devices()[this.device] || [];
     const style = this.profile.style || {};
-    if (Math.min(a, b) >= 600) return [Math.min(a, b), Math.max(a, b)];
+    if (Math.min(a, b) >= 500) return [Math.min(a, b), Math.max(a, b)];
     return [style.ref_width || 800, style.ref_height || 1280];
   }
 
@@ -2105,7 +2108,10 @@ class DashPanel extends HTMLElement {
           if (kind === "bool" && value === "0" && name === "live") data[name] = false;
           if (!Object.keys(data).length) delete w[key].data;
         } else if (sub === "action") {
-          if (value === "src") {
+          if (value === "keyboard") {
+            const shield = Object.keys(this._hass.states).find((id) => id.startsWith("media_player.shield"));
+            w[key] = { action: "keyboard", ...(shield ? { entity: shield } : {}) };
+          } else if (value === "src") {
             const shield = Object.keys(this._hass.states).find((id) => id.startsWith("media_player.shield"));
             w[key] = { action: "perform-action", service: "shield_remote_center.send_toast", ...(shield ? { target: shield } : {}) };
           } else if (!value) delete w[key];

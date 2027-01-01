@@ -487,6 +487,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         val entity = widget.optString("entity")
         fun attributes() = states[entity]?.optJSONObject("a") ?: JSONObject()
         val secret = attributes().optBoolean("keyboard_password")
+        fun typed() = JSONObject().apply { widget.optString("keyboard_gesture").takeIf { it.isNotEmpty() }?.let { put("keyboard", it) } }
         val field = android.widget.EditText(this)
         field.setSingleLine()
         field.setTextColor(Color.WHITE)
@@ -506,7 +507,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         val push = Runnable {
             val value = field.text.toString()
             if (value != sent) {
-                send(widget, "text", JSONObject().put("text", value).put("previous", sent), pin)
+                send(widget, "text", typed().put("text", value).put("previous", sent), pin)
                 sent = value
             }
         }
@@ -523,7 +524,7 @@ class MainActivity : Activity(), Link.Listener, Actions {
         fun submit() {
             main.removeCallbacks(push)
             push.run()
-            send(widget, "submit", JSONObject(), pin)
+            send(widget, "submit", typed(), pin)
             closeSheet()
         }
         field.setOnEditorActionListener { _, _, _ -> submit(); true }
@@ -566,6 +567,12 @@ class MainActivity : Activity(), Link.Listener, Actions {
                 }
                 "popup" -> openPopup(config.optString("popup"))
                 "more-info" -> moreInfo(widget, gesture)
+                "keyboard" -> {
+                    // la saisie part au nom de ce widget ; le serveur relit la Shield dans son action
+                    val entity = config.optString("entity").ifEmpty { widget.optString("entity") }
+                    if (!entity.startsWith("media_player.")) return toast("Choisis la Shield dans l'action de ce bouton.")
+                    keyboard(JSONObject(widget.toString()).put("entity", entity).put("keyboard_gesture", gesture), false)
+                }
                 else -> send(widget, "gesture", JSONObject().put("gesture", gesture))
             }
             return

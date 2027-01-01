@@ -145,7 +145,7 @@ export const TYPES = {
   remote: { n: "Télécommande", i: "remote-tv", cat: "Média", d: ["remote"], noIcon: true, f: [["remote_nav", "Navigation", "select", [["arrows", "Croix directionnelle"], ["pad", "Pavé tactile (glisser, toucher pour OK)"], ["none", "Aucune"]]],
     ["remote_keys", "Boutons affichés", "multi", REMOTE_KEYS.map(([command, , label]) => [command, label])], F.buttons] },
   src_nav: { n: "Shield : navigation", i: "gamepad-circle", cat: "Shield (SRC)", d: ["remote"], noIcon: true, add: { span: 6, remote_keys: ["BACK", "HOME"] },
-    f: [["remote_nav", "Navigation", "select", [["arrows", "Flèches"], ["pad", "Trackpad (glisser, toucher pour OK)"]]], ["long_press", "Appui long sur les flèches et OK", "bool", true, (w) => w.remote_nav !== "pad"],
+    f: [["remote_nav", "Navigation", "select", [["arrows", "Flèches"], ["pad", "Trackpad (glisser, toucher pour OK)"]]], ["long_press", "Appui long sur les flèches et OK", "bool", true],
       ["remote_keys", "Boutons sous la navigation", "multi", REMOTE_KEYS.map(([command, , label]) => [command, label])], F.buttons] },
   src_keyboard: { n: "Shield : clavier", i: "keyboard", cat: "Shield (SRC)", d: ["media_player"], name: "Texte du bouton", add: { span: 6 },
     f: [["auto_open", "Ouvrir quand un champ de saisie s'affiche sur la TV", "bool", false]] },
@@ -199,7 +199,7 @@ export const GESTURES = [["tap", "Appui"], ["double_tap", "Double appui"], ["hol
 // gestes sur l'icône seule : sans réglage, ils suivent la carte
 export const ICON_GESTURES = [["icon_tap", "Appui sur l'icône"], ["icon_double_tap", "Double appui sur l'icône"], ["icon_hold", "Appui long sur l'icône"]];
 export const ALL_GESTURES = [...GESTURES, ...ICON_GESTURES];
-export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["src", "Action Shield (SRC)"], ["none", "Rien"]];
+export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["src", "Action Shield (SRC)"], ["keyboard", "Ouvrir le clavier Shield (SRC)"], ["none", "Rien"]];
 
 // actions de l'intégration SRC, saisies par un formulaire : [service, libellé, champs [clé, libellé, genre, choix]]
 const NOTE = [["primary", "Titre", "text"], ["secondary", "Message", "text"], ["icon", "Icône (ex. mdi:bell)", "text"], ["color", "Couleur (ex. #4caf50)", "text"], ["timeout", "Durée en secondes", "number"], ["sound", "Avec un son", "bool"]];

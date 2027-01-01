@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.text.SpannableString
 import android.text.style.ReplacementSpan
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.TextView
 import org.json.JSONObject
 import java.util.WeakHashMap
@@ -36,6 +37,17 @@ class IconView(context: Context) : TextView(context) {
         forcedBackground = back
         color?.let { setTextColor(it) }
         back?.let { background = it }
+    }
+
+    /* Une icône garde sa taille même dans une case trop petite : écrasée, elle se dessinerait
+       décalée vers le bas et coupée. Elle déborde alors autour de son centre, comme dans l'aperçu. */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val params = layoutParams
+        super.onMeasure(
+            if (params?.width == ViewGroup.LayoutParams.WRAP_CONTENT) free else widthSpec,
+            if (params?.height == ViewGroup.LayoutParams.WRAP_CONTENT) free else heightSpec,
+        )
     }
 
     override fun setTextColor(color: Int) = super.setTextColor(forcedColor ?: color)
