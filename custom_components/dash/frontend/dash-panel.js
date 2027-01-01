@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.6";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.11.6";
-import { convert } from "./yaml-import.js?v=0.11.6";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.6";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.6";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.8";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.11.8";
+import { convert } from "./yaml-import.js?v=0.11.8";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.8";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.8";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -91,6 +91,7 @@ class DashPanel extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (e) => this.nudge(e));
     this.shadowRoot.addEventListener("scroll", (e) => { if (this.list && !this.list.box.contains(e.target)) this.placeList(); }, true);
     this.device = stored("device", "a9");
+    this.asTablet = stored("astablet", "") === "1";
     this._observer = new ResizeObserver(() => this.fit());
     await this.load();
   }
@@ -472,6 +473,7 @@ class DashPanel extends HTMLElement {
           <div class="bar tools">
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
             <button data-act="yaml-open" title="Convertir une carte Lovelace en widgets Dash">Importer du YAML</button>
+            <button data-act="as-tablet" class="${this.asTablet ? "on" : ""}" aria-pressed="${Boolean(this.asTablet)}" title="Les cartes masquées par leur condition disparaissent, comme sur la tablette">${icon("eye")} Comme sur la tablette</button>
             ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : v === "phone" ? " (= verticale)" : " (auto)"}</button>`).join("")}</span>
             ${this.format === "phone" && this.free && !g.layout?.phone ? '<button data-act="own-phone">Disposer le téléphone à part</button>' : ""}
             ${this.format !== "landscape" && (g.layout?.[this.format] || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
@@ -603,7 +605,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.6");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.8");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1380,6 +1382,7 @@ class DashPanel extends HTMLElement {
     if (freeform) freeform.scrollTop = scrolled;
     const pfree = host.querySelector(".pfree");
     if (pfree) pfree.scrollTop = inPopup;
+    host.classList.toggle("astablet", Boolean(this.asTablet));
     // trait « bas de l'écran » : ce qui est dessous demande de faire défiler
     const page = host.querySelector(".freeform");
     const screen = host.querySelector(".screen .zoom");
@@ -1838,6 +1841,11 @@ class DashPanel extends HTMLElement {
       return this.render();
     }
     if (act === "picker") { this.widgetPicker = true; this.render(); return this.shadowRoot.querySelector("[data-picker-q]")?.focus(); }
+    if (act === "as-tablet") {
+      this.asTablet = !this.asTablet;
+      try { localStorage.setItem("dash-astablet", this.asTablet ? "1" : ""); } catch { /* stockage refusé */ }
+      return this.render();
+    }
     if (act === "yaml-open") { this.yaml = { text: "" }; this.render(); return this.shadowRoot.querySelector("[data-yaml]")?.focus(); }
     if (act === "yaml-close") {
       if (event.composedPath()[0] !== el && el.classList.contains("modal")) return;
@@ -2391,6 +2399,8 @@ main.dash{max-width:none;padding:0;gap:0}
 #stage{position:relative;overflow:hidden}
 #device{position:absolute;top:0;left:0;transform-origin:0 0;background:#050506;border-radius:36px;padding:22px}
 #device .screen{border-radius:8px}
+/* « comme sur la tablette » : une carte masquée ne se voit ni ne se touche ; en colonnes, les suivantes remontent */
+#device.astablet .it.faded,#device.astablet .cell:has(>.it.faded){display:none}
 /* en édition : de la place sous la page pour y poser des cartes, et la limite de l'écran (sans ascenseur : il fausserait les largeurs) */
 #device .freeform .board{margin-bottom:320px}
 #device .freeform .board::after{content:"bas de l'écran";position:absolute;left:0;right:0;top:var(--fold,-99px);border-top:1px dashed #ffffff55;font-size:11px;color:#ffffff88;text-align:right;pointer-events:none}

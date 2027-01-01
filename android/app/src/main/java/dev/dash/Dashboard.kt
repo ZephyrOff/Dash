@@ -608,8 +608,9 @@ class Dashboard(
                     tint(it); decorate(it, widget); cardImage(it, widget, inGroup)
                     if (look != null && !composable(widget)) {
                         val own = parts
+                        val kept = unruled(look, widget)
                         // après la carte : ses mises à jour remettent les couleurs d'origine
-                        watch(listOf(widget.optString("entity"))) { applyLook(look, own) }
+                        watch(listOf(widget.optString("entity"))) { applyLook(kept, own) }
                     }
                 }
             }
@@ -656,6 +657,17 @@ class Dashboard(
 
     private fun dragging(view: View): Boolean =
         (view is Slider && view.dragging) || (view is ViewGroup && (0 until view.childCount).any { dragging(view.getChildAt(it)) })
+
+    /** Les réglages de la carte, moins la couleur et le fond d'icône qu'une règle d'état impose. */
+    private fun unruled(look: JSONObject, widget: JSONObject): JSONObject {
+        if (!widget.optBoolean("icon_always")) return look
+        val copy = JSONObject(look.toString())
+        copy.optJSONObject("icon")?.apply {
+            if (widget.optString("icon_color").isNotEmpty()) remove("color")
+            if (widget.optString("icon_bg").isNotEmpty()) remove("halo")
+        }
+        return copy
+    }
 
     private fun mainIcon(view: View): IconView? = when (view) {
         is IconView -> view

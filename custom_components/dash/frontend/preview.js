@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.11.6";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.11.6";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.11.8";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.11.8";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -506,8 +506,9 @@ function composed(w, ctx) {
   const fallback = { toggle: "power", source: "video-input-hdmi", app: "apps", shortcut: "home", scene: "palette", sensor: "gauge", plug: "power-plug" };
   const i = look.icon || {};
   const size = i.size || 40;
-  const color = on ? i.on_color || "#fff" : i.color || "inherit";
-  const halo = { soft: "#ffffff1f", solid: "#00000055" }[i.halo] || "transparent";
+  // une règle d'état vraie passe devant les réglages de la carte
+  const color = (w.icon_always && w.icon_color) || (on ? i.on_color || "#fff" : i.color || "inherit");
+  const halo = (w.icon_always && w.icon_bg) || { soft: "#ffffff1f", solid: "#00000055" }[i.halo] || "transparent";
   const box = i.halo && i.halo !== "none" ? Math.round(size * 1.5) : size;
   const active = look.active || {};
   const bg = on && (active.bg || w.type === "source") ? `background:${rgba(active.bg || w.color || "#4caf50", (active.bg_opacity ?? 45) / 100)};` : "";
@@ -527,8 +528,8 @@ function lookCSS(w) {
   const i = look.icon || {};
   const icons = (tail) => [".bubble", ".tile>span"].map((s) => `${it} ${s}${tail}`).join(",");
   if (i.size) out.push(`${icons("")}{--mdc-icon-size:${i.size}px}`, `${it} .bubble{width:${Math.round(i.size * 1.8)}px;height:${Math.round(i.size * 1.8)}px}`);
-  if (i.color) out.push(`${icons("")}{color:${i.color}!important}`);
-  if (i.halo) out.push(`${it} .bubble{background:${{ none: "transparent", soft: "#ffffff1f", solid: "#00000055" }[i.halo]}!important}`);
+  if (i.color && !(w.icon_always && w.icon_color)) out.push(`${icons("")}{color:${i.color}!important}`);
+  if (i.halo && !(w.icon_always && w.icon_bg)) out.push(`${it} .bubble{background:${{ none: "transparent", soft: "#ffffff1f", solid: "#00000055" }[i.halo]}!important}`);
   if (i.hide) out.push(`${icons("")}{display:none}`);
   for (const [part, tag] of [["primary", "b"], ["secondary", "small"]]) {
     const t = look[part] || {};
