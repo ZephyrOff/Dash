@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.11.8";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.11.8";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.12.0";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.12.0";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -559,7 +559,7 @@ function widget(source, ctx) {
   const w = ruled(written, ctx.force?.id === source.id ? ctx.force.index : activeRule(source, ctx.hass.states));
   let inner =
     w.type === "group"
-      ? `<div class="${w.background === false ? "" : "card inbg"}">${w.name ? `<div class="gtitle">${esc(w.name)}</div>` : ""}<div class="flow" data-zone="${esc(w.id)}" style="--gap:${w.gap ?? (w.background === false ? 9 : 4)}px">${(w.items || []).map((x) => widget(x, { ...ctx, nested: true })).join("") || '<div class="empty">Glisse des widgets ici</div>'}</div></div>`
+      ? `<div class="gcard ${w.background === false ? "" : "card inbg"}" data-group="${esc(w.id)}">${w.name ? `<div class="gtitle">${esc(w.name)}</div>` : ""}${groupBody(w, ctx)}</div>`
       : w.look?.composed && COMPOSABLE.includes(w.type) ? composed(w, ctx) : content(w, ctx) + lookCSS(w);
   if (w.swap) inner = inner.replace(/(<div class="labels"><b>)([^<]*)(<\/b><small[^>]*>)([^<]*)(<\/small>)/g, "$1$4$3$2$5");
   if (w.state_text) inner = inner.replace(/(<div class="labels"><b>[^<]*<\/b>)(<small[^>]*>[^<]*<\/small>)?/, (_, head) => `${head}<small>${esc(w.state_text)}</small>`);
@@ -611,10 +611,19 @@ export function background(style, image) {
 /* Téléphone sans disposition propre : l'écran entier de la tablette verticale, réduit d'un bloc. */
 const shrunk = (page, ctx) => ctx.format === "phone" && page.free && !page.layout?.phone;
 
-function boardHTML(page, ctx, least) {
+/** Cartes d'un groupe : à la suite, ou posées librement sur leur propre grille. */
+function groupBody(w, ctx) {
+  const items = w.items || [];
+  const inside = { ...ctx, nested: true };
+  const empty = '<div class="empty">Glisse des widgets ici</div>';
+  if (!w.free) return `<div class="flow" data-zone="${esc(w.id)}" style="--gap:${w.gap ?? (w.background === false ? 9 : 4)}px">${items.map((x) => widget(x, inside)).join("") || empty}</div>`;
+  return `<div class="gfree" data-zone="${esc(w.id)}">${boardHTML({ cols: [items], layout: w.layout }, inside, items.length ? 0 : 10, "board gboard")}${items.length ? "" : empty}</div>`;
+}
+
+function boardHTML(page, ctx, least, cls = "board") {
   const places = resolve(page, ctx.format || "landscape");
   const rows = [...places.values()].reduce((m, p) => Math.max(m, p[1] + p[3]), least);
-  return `<div class="board" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
+  return `<div class="${cls}" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
     const [x, y, cw, ch] = places.get(w.id);
     const handle = w.id === ctx.selected ? `<span class="grip" data-grip="${esc(w.id)}" title="Redimensionner"></span>` : "";
     return `<div class="cell" data-cell="${esc(w.id)}" style="left:${(x / COLS) * 100}%;top:${y * ROW}px;width:${(cw / COLS) * 100}%;height:${ch * ROW}px">${widget({ ...w, span: 12, margin_top: 0, margin_bottom: 0 }, ctx)}${handle}</div>`;
@@ -732,6 +741,10 @@ export const PREVIEW_CSS = `
 .screen .cell .camera{aspect-ratio:auto;height:100%}
 .screen .cell.moving{z-index:5;opacity:.9}
 .screen .cell.bad>.it{outline:3px solid #ff5b5b}
+.screen .gfree{position:relative;margin:-4.5px}
+.screen .board.gboard{min-height:0}
+.screen .gfree>.empty{position:absolute;inset:4.5px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.screen .cell>.it>.card.gcard{justify-content:flex-start}
 .screen .grip{position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:50%;background:#fff;border:5px solid #4aa8ff;box-sizing:border-box;cursor:nwse-resize;touch-action:none;z-index:6}
 .screen .flow{display:flex;flex-wrap:wrap;gap:var(--gap,9px);align-content:flex-start;align-items:flex-start}
 .screen .it{position:relative;min-width:0;cursor:grab;touch-action:none;border-radius:var(--rad)}

@@ -207,12 +207,14 @@ BASE_WIDGET = {
     **{vol.Optional(k): bool for k in ("volume_buttons", "show_level", "collapsible")},
     vol.Optional("remote_keys"): vol.All([vol.In(REMOTE_COMMANDS)], vol.Length(max=20)),
 }
-INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)]})
-TAB = vol.Schema({vol.Optional("name"): TEXT, vol.Optional("icon"): ICON, vol.Optional("items"): vol.All([INNER], vol.Length(max=30))})
-WIDGET = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)], vol.Optional("tabs"): vol.All([TAB], vol.Length(max=12))})
 PLACE = vol.ExactSequence(
     [vol.All(int, vol.Range(min=low, max=high)) for low, high in ((0, 23), (0, 2000), (1, 24), (1, 400))]
 )
+LAYOUT = {vol.Optional(f): {ID: PLACE} for f in ("landscape", "portrait", "phone")}
+INNER = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)], vol.Optional("free"): bool, vol.Optional("layout"): LAYOUT})
+TAB = vol.Schema({vol.Optional("name"): TEXT, vol.Optional("icon"): ICON, vol.Optional("items"): vol.All([INNER], vol.Length(max=30))})
+WIDGET = vol.Schema({**BASE_WIDGET, vol.Optional("items"): [vol.Schema(BASE_WIDGET)], vol.Optional("tabs"): vol.All([TAB], vol.Length(max=12)),
+                     vol.Optional("free"): bool, vol.Optional("layout"): LAYOUT})
 PAGE = vol.Schema(
     {
         vol.Required("id"): ID,
@@ -226,9 +228,11 @@ PAGE = vol.Schema(
         vol.Optional("widths"): vol.All([vol.All(vol.Coerce(float), vol.Range(min=0.25, max=4))], vol.Length(max=6)),
         # placement libre : [gauche, haut, largeur, hauteur] de chaque widget, format par format
         vol.Optional("free"): bool,
-        vol.Optional("layout"): {vol.Optional(f): {ID: PLACE} for f in ("landscape", "portrait", "phone")},
+        vol.Optional("layout"): LAYOUT,
     }
 )
+
+
 def _percent(low: int):
     return vol.All(vol.Coerce(float), vol.Range(min=low, max=100))
 

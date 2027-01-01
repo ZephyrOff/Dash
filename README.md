@@ -58,6 +58,19 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.12.0
+
+Installer **l'intégration et l'application**.
+
+- **Placement libre dans les cartes groupe.** Les cartes d'un groupe se déplacent et se redimensionnent comme sur une page, sur une grille de 24 cases de la largeur du groupe.
+- Un groupe ajouté sur une page libre est libre d'office. Pour un groupe existant : **Disposer librement les cartes**, et **Revenir à la liste** pour annuler.
+- Une carte tirée hors du groupe en sort ; une carte tirée sur un groupe y entre. Pour placer des cartes plus bas, agrandir d'abord le groupe.
+- Chaque format (horizontale, verticale, téléphone) a sa propre disposition dans le groupe.
+
+## Nouveau en 0.11.9
+
+- **Action « Commande télécommande / IR »** : formulaire pour `remote.send_command` (télécommande, appareil, commande, répétitions, maintien).
+
 ## Nouveau en 0.11.8
 
 - **États** : la couleur d'icône d'une règle s'applique aussi aux cartes dont l'icône a sa propre couleur (éditeur de carte ou import YAML).

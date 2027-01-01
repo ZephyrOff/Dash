@@ -199,7 +199,7 @@ export const GESTURES = [["tap", "Appui"], ["double_tap", "Double appui"], ["hol
 // gestes sur l'icône seule : sans réglage, ils suivent la carte
 export const ICON_GESTURES = [["icon_tap", "Appui sur l'icône"], ["icon_double_tap", "Double appui sur l'icône"], ["icon_hold", "Appui long sur l'icône"]];
 export const ALL_GESTURES = [...GESTURES, ...ICON_GESTURES];
-export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["src", "Action Shield (SRC)"], ["keyboard", "Ouvrir le clavier Shield (SRC)"], ["none", "Rien"]];
+export const ACTIONS = [["toggle", "Basculer"], ["more-info", "Plus d'infos"], ["navigate", "Aller à une page"], ["popup", "Ouvrir un popup"], ["perform-action", "Exécuter une action"], ["src", "Action Shield (SRC)"], ["ir", "Commande télécommande / IR"], ["keyboard", "Ouvrir le clavier Shield (SRC)"], ["none", "Rien"]];
 
 // actions de l'intégration SRC, saisies par un formulaire : [service, libellé, champs [clé, libellé, genre, choix]]
 const NOTE = [["primary", "Titre", "text"], ["secondary", "Message", "text"], ["icon", "Icône (ex. mdi:bell)", "text"], ["color", "Couleur (ex. #4caf50)", "text"], ["timeout", "Durée en secondes", "number"], ["sound", "Avec un son", "bool"]];

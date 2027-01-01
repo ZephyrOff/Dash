@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.8";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.11.8";
-import { convert } from "./yaml-import.js?v=0.11.8";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.8";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.8";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.12.0";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.12.0";
+import { convert } from "./yaml-import.js?v=0.12.0";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.12.0";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.12.0";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -39,7 +39,14 @@ const plain = (text) => String(text).toLowerCase().normalize("NFD").replace(/[\u
 const packIcons = (profile) => [...new Set([...profile.pages, ...(profile.popups || []), ...widgetsOf(profile).flatMap((w) => [w, ...(w.members || []), ...(w.rules || [])])]
   .map((x) => x.icon).filter((n) => n?.includes(":")))];
 const isTemplate = (value) => /\{\{|\{%/.test(value || "");
-const freshIds = (w) => { w.id = uid("w"); kids(w).forEach(freshIds); return w; };
+const freshIds = (w) => {
+  const before = (w.items || []).map((x) => x.id);
+  w.id = uid("w");
+  kids(w).forEach(freshIds);
+  // groupe libre : les positions suivent les nouveaux identifiants
+  for (const [format, places] of Object.entries(w.layout || {})) w.layout[format] = Object.fromEntries(before.map((id, i) => [w.items[i].id, places[id]]).filter(([, place]) => place));
+  return w;
+};
 
 class DashPanel extends HTMLElement {
   set hass(hass) {
@@ -168,6 +175,25 @@ class DashPanel extends HTMLElement {
     return null;
   }
 
+  /* ---------- surfaces de placement libre ---------- */
+  /** Un groupe libre se traite comme une petite page : ses cartes et leurs positions. */
+  inner(group) {
+    return { id: group.id, get cols() { return [(group.items ||= [])]; }, get layout() { return group.layout; }, set layout(v) { group.layout = v; } };
+  }
+
+  /** La surface libre qui porte cette carte : la page (ou le popup), un groupe, ou aucune. */
+  surface(id) {
+    const found = this.find(id);
+    if (!found) return null;
+    if (found.group) return found.group.free && found.list === found.group.items ? this.inner(found.group) : null;
+    return this.free ? this.page : null;
+  }
+
+  /** Groupes libres de la page affichée. */
+  get freeGroups() {
+    return this.page.cols.flat().flatMap((w) => [w, ...kids(w)]).filter((w) => w.type === "group" && w.free);
+  }
+
   /* ---------- modifications, annulation ---------- */
   /** À appeler avant toute modification : mémorise l'état pour « Annuler ». */
   snap(tag) {
@@ -229,6 +255,10 @@ class DashPanel extends HTMLElement {
     for (const page of [...profile.pages, ...(profile.popups || [])]) {
       const ids = new Set(page.cols.flat().map((w) => w.id));
       for (const places of Object.values(page.layout || {})) for (const id of Object.keys(places)) if (!ids.has(id)) delete places[id];
+    }
+    for (const group of widgetsOf(profile).filter((w) => w.layout)) {
+      const ids = new Set((group.items || []).map((w) => w.id));
+      for (const places of Object.values(group.layout)) for (const id of Object.keys(places)) if (!ids.has(id)) delete places[id];
     }
     await this.resolveIcons(profile);
     await this.attempt(this.call("profile_save", { profile }));
@@ -474,9 +504,9 @@ class DashPanel extends HTMLElement {
             <button class="primary" data-act="picker">+ Ajouter un widget</button>
             <button data-act="yaml-open" title="Convertir une carte Lovelace en widgets Dash">Importer du YAML</button>
             <button data-act="as-tablet" class="${this.asTablet ? "on" : ""}" aria-pressed="${Boolean(this.asTablet)}" title="Les cartes masquées par leur condition disparaissent, comme sur la tablette">${icon("eye")} Comme sur la tablette</button>
-            ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${g.layout?.[v] || g.window?.[v] ? "" : v === "phone" ? " (= verticale)" : " (auto)"}</button>`).join("")}</span>
+            ${this.formats ? `<span class="set">${FORMATS.map(([v, l]) => `<button data-format="${v}" class="${this.format === v ? "on" : ""}">${l}${[g, ...this.freeGroups].some((x) => x.layout?.[v]) || g.window?.[v] ? "" : v === "phone" ? " (= verticale)" : " (auto)"}</button>`).join("")}</span>
             ${this.format === "phone" && this.free && !g.layout?.phone ? '<button data-act="own-phone">Disposer le téléphone à part</button>' : ""}
-            ${this.format !== "landscape" && (g.layout?.[this.format] || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
+            ${this.format !== "landscape" && ([g, ...this.freeGroups].some((x) => x.layout?.[this.format]) || g.window?.[this.format]) ? '<button data-act="auto-format">Revenir au placement automatique</button>' : ""}` : ""}
             ${this.free ? `${this.popup ? "" : `<label class="inline">Marge <input type="range" data-live="page.margin" min="0" max="60" step="2" value="${g.margin ?? 22}"><output>${g.margin ?? 22} px</output></label>`}
             <button data-act="to-cols">Revenir aux colonnes</button>` : `<button data-act="to-free">Passer en placement libre</button>
             <details class="pop" data-key="layout"><summary>Mise en page</summary><div class="popbody">
@@ -605,7 +635,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.8");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.12.0");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -870,7 +900,9 @@ class DashPanel extends HTMLElement {
     const config = w[`${gesture}_action`];
     const key = `w.${gesture}_action`;
     const shield = config?.action === "perform-action" && config.service?.startsWith("shield_remote_center.");
-    let html = select(label, `${key}.action`, shield ? "src" : config?.action || "", [["", `Par défaut : ${defaultAction(w.type, gesture)}`], ...ACTIONS]);
+    // une commande IR est une action ordinaire (remote.send_command) avec son propre formulaire
+    const ir = config?.action === "perform-action" && config.service === "remote.send_command";
+    let html = select(label, `${key}.action`, shield ? "src" : ir ? "ir" : config?.action || "", [["", `Par défaut : ${defaultAction(w.type, gesture)}`], ...ACTIONS]);
     if (!config) return html;
     let detail = "";
     if (config.action === "navigate")
@@ -885,7 +917,8 @@ class DashPanel extends HTMLElement {
     if (config.action === "keyboard")
       detail = this.entityInput("Shield visée (vide : celle du widget)", `${key}.entity`, config.entity, ["media_player"])
         + (config.entity || String(w.entity || "").startsWith("media_player.") ? "" : '<p class="muted">Choisis la Shield : sans elle, le clavier ne s\'ouvre pas.</p>');
-    if (shield) detail = this.shieldFields(key, config);
+    if (ir) detail = this.irFields(key, config);
+    else if (shield) detail = this.shieldFields(key, config);
     else if (config.action === "perform-action") {
       const services = Object.entries(this._hass.services || {}).flatMap(([d, list]) => Object.keys(list).map((s) => `${d}.${s}`)).sort();
       detail = field("Action", `<input data-k="${key}.service" list="services" value="${esc(config.service || "")}" placeholder="ex. script.turn_on">
@@ -894,6 +927,17 @@ class DashPanel extends HTMLElement {
         + field("Données (JSON, facultatif)", `<textarea data-k="${key}.data" rows="3" spellcheck="false">${config.data ? esc(JSON.stringify(config.data, null, 1)) : ""}</textarea>`);
     }
     return `${html}${detail ? `<div class="sub">${detail}</div>` : ""}`;
+  }
+
+  irFields(key, config) {
+    const data = config.data || {};
+    const command = Array.isArray(data.command) ? data.command.join(", ") : data.command ?? "";
+    return this.entityInput("Télécommande (émetteur)", `${key}.target`, config.target, ["remote"])
+      + input("Nom de l'appareil (ex. televiseur)", `${key}.d.device`, data.device ?? "")
+      + input("Nom de la commande (ex. power ; plusieurs : séparées par des virgules)", `${key}.d.command`, command)
+      + input("Répétitions (facultatif)", `${key}.d.num_repeats`, data.num_repeats ?? "", 'type="number" min="1"')
+      + input("Maintien en secondes (facultatif)", `${key}.d.hold_secs`, data.hold_secs ?? "", 'type="number" min="0" step="0.1"')
+      + (config.target && data.command ? "" : '<p class="muted">Il faut au moins la télécommande et la commande.</p>');
   }
 
   /** Formulaire d'une action SRC : elle reste une action Home Assistant ordinaire. */
@@ -937,8 +981,11 @@ class DashPanel extends HTMLElement {
       if (type.d) body += this.entityInput(w.type === "toggle" ? "Entité (facultative)" : "Entité", "w.entity", w.entity, type.d);
       if (!type.noName) body += TEMPLATE_TYPES.includes(w.type) ? this.templateField(type.name || "Nom affiché", "name", w.name) : input(type.name || "Nom affiché", "w.name", w.name || "");
       if (!type.noIcon) body += this.iconPicker("w", w.icon);
-      if (!(this.free && !group)) body += select("Largeur", "w.span", w.span ?? 12, type.spans || SPANS);
-      const options = fields.filter(([key]) => !STYLE_KEYS.includes(key)).map((f) => this.widgetField(w, f)).join("");
+      if (!this.surface(w.id)) body += select("Largeur", "w.span", w.span ?? 12, type.spans || SPANS);
+      let options = fields.filter(([key]) => !STYLE_KEYS.includes(key) && !(key === "gap" && w.free)).map((f) => this.widgetField(w, f)).join("");
+      if (w.type === "group") options += w.free
+        ? '<button data-act="group-list">Revenir à la liste</button><p class="muted">Les cartes de ce groupe se déplacent et se redimensionnent dans l\'aperçu. Tire-les hors du groupe pour les en sortir.</p>'
+        : '<button class="primary" data-act="group-free">Disposer librement les cartes</button>';
       body = `<section class="group"><h3>Essentiel</h3>${body}</section>${options ? `<section class="group"><h3>Options</h3>${options}</section>` : ""}`;
     } else if (tab === "actions") {
       body = [...GESTURES, ...(type.noIcon ? [] : ICON_GESTURES)].map((g) => this.actionFields(w, g)).join("")
@@ -950,7 +997,7 @@ class DashPanel extends HTMLElement {
       const parts = PARTS.filter(([part]) => all.some(([key]) => partOf(key) === part));
       const part = parts.some(([p]) => p === this.stylePart) ? this.stylePart : parts[0]?.[0];
       body = `${hasComposer(w.type) ? '<button class="primary wide" data-act="composer">Composer la carte…</button>' : ""}<div class="parts">${parts.map(([p, l]) => `<button data-part="${p}" class="${p === part ? "on" : ""}">${l}${all.some(([key]) => partOf(key) === p && filled(key)) ? " •" : ""}</button>`).join("")}</div>`
-        + all.filter(([key]) => partOf(key) === part && (!key.startsWith("card_image_") || w.card_image) && !(this.free && !group && key.startsWith("margin_"))).map(([key, label, kind, extra, when]) =>
+        + all.filter(([key]) => partOf(key) === part && (!key.startsWith("card_image_") || w.card_image) && !(this.surface(w.id) && key.startsWith("margin_")) && !(key === "gap" && w.free)).map(([key, label, kind, extra, when]) =>
           this.widgetField(w, [key, label, kind, kind === "range" && key in fallback ? [extra[0], extra[1], fallback[key]] : extra, when])).join("")
         + (marked.style ? '<button data-act="theme-reset">Reprendre le thème du dashboard</button>' : '<p class="muted">Sans réglage ici, le widget suit le thème du dashboard.</p>');
     } else if (tab === "states") {
@@ -961,7 +1008,7 @@ class DashPanel extends HTMLElement {
         + (rule.entity ? select("Condition", "w.visible.invert", rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", "w.visible.state", rule.state || "on") : "")
         + (this.free ? '<p class="muted">Deux cartes qui ont chacune une condition peuvent être posées au même endroit. Dans l\'aperçu, retouche la pile pour choisir l\'autre.</p>' : "");
     }
-    const free = this.free && !group;
+    const free = Boolean(this.surface(w.id));
     return `<div class="ihead"><span class="ibadge">${icon(w.icon || type.i)}</span><h2>${type.n}</h2>
         <button data-act="dup" title="Dupliquer">${icon("content-copy")}</button><button data-act="del" title="Retirer">${icon("delete-outline")}</button><button data-act="close" title="Fermer">${icon("close")}</button></div>
       ${group ? '<p class="muted">Dans une carte groupe.</p>' : ""}${free ? this.placeFields(w) : ""}
@@ -1021,7 +1068,7 @@ class DashPanel extends HTMLElement {
 
   /** Un réglage par format d'écran : les pages libres, et la fenêtre de tout popup. */
   get formats() {
-    return Boolean(this.popup) || this.free;
+    return Boolean(this.popup) || this.free || this.freeGroups.length > 0;
   }
 
   /** Écran de l'aperçu : en placement libre, c'est le format édité qui décide. */
@@ -1034,8 +1081,9 @@ class DashPanel extends HTMLElement {
   }
 
   /** La zone où se posent les cartes : le popup édité, sinon la page. */
-  board() {
-    return this.shadowRoot.querySelector(this.popup ? ".screen .popup .board" : ".screen .board");
+  board(surface = this.page) {
+    if (surface !== this.page) return this.shadowRoot.querySelector(`.screen .it[data-id="${surface.id}"] .gboard`);
+    return this.shadowRoot.querySelector(this.popup ? ".screen .popup .board:not(.gboard)" : ".screen .board:not(.gboard)");
   }
 
   /** Fenêtre du popup telle qu'elle est affichée, en % de l'écran. */
@@ -1077,24 +1125,25 @@ class DashPanel extends HTMLElement {
   }
 
   /** Format que les modifications touchent : un téléphone sans disposition propre montre la verticale. */
-  layoutKey() {
-    return this.format === "phone" && !this.page.layout?.phone ? "portrait" : this.format;
+  layoutKey(surface = this.page) {
+    return this.format === "phone" && !surface.layout?.phone ? "portrait" : this.format;
   }
 
   /** La page garde les positions de ce format telles qu'elles sont affichées, avant d'en changer une. */
-  places() {
-    const all = Object.fromEntries(resolve(this.page, this.layoutKey()));
-    (this.page.layout ||= {})[this.layoutKey()] = all;
+  places(surface = this.page) {
+    const key = this.layoutKey(surface);
+    const all = Object.fromEntries(resolve(surface, key));
+    (surface.layout ||= {})[key] = all;
     return all;
   }
 
   /** Pose un widget neuf à l'endroit voulu s'il est libre, sinon à la première place. */
-  putNew(w, at) {
-    const all = this.places();
+  putNew(w, at, surface = this.page) {
+    const all = this.places(surface);
     delete all[w.id];
-    const others = obstacles(this.page, Object.entries(all), w);
+    const others = obstacles(surface, Object.entries(all), w);
     let [width, height] = defaultSize(w);
-    if (this.layoutKey() === "phone") width = Math.max(12, width);
+    if (this.layoutKey(surface) === "phone") width = Math.max(12, width);
     const wanted = at && fit([at[0], at[1], width, height]);
     all[w.id] = wanted && !others.some((p) => clash(p, wanted)) ? wanted : spot(others, width, height);
   }
@@ -1104,6 +1153,7 @@ class DashPanel extends HTMLElement {
     const places = this.places();
     const w = this.newWidget(type);
     delete w.span;
+    if (type === "group") w.free = true;
     this.page.cols[0].push(w);
     this.page.layout[this.layoutKey()] = places;
     this.putNew(w, at);
@@ -1157,9 +1207,112 @@ class DashPanel extends HTMLElement {
     this.changed();
   }
 
+  /** Pose une carte dans un groupe libre, à l'endroit visé si la place est libre. */
+  putInside(group, w, at) {
+    const surface = this.inner(group);
+    const all = this.places(surface);
+    delete w.span;
+    surface.cols[0].push(w);
+    surface.layout[this.layoutKey(surface)] = all;
+    this.putNew(w, at, surface);
+  }
+
+  /** Un groupe posé librement s'agrandit quand ses cartes n'y tiennent plus ; ce qui le gêne descend. */
+  roomFor(groupId) {
+    const surface = groupId && this.surface(groupId);
+    const card = this.shadowRoot.querySelector(`.screen [data-cell="${groupId}"] .gcard`);
+    const board = card?.querySelector(".gboard");
+    if (!surface || !board) return;
+    const box = card.getBoundingClientRect();
+    const scale = box.width / card.offsetWidth;
+    // 4,5 px : la grille déborde d'autant de la marge de la carte ; 9 px : retrait de la case
+    const need = (board.getBoundingClientRect().bottom - box.top) / scale + parseFloat(getComputedStyle(card).paddingBottom) - 4.5;
+    const all = this.places(surface);
+    const [x, y, w, h] = all[groupId];
+    const rows = Math.min(400, Math.ceil((need + 9) / ROW - 0.05));
+    if (rows <= h) return;
+    all[groupId] = [x, y, w, rows];
+    const settled = new Map([[groupId, all[groupId]]]);
+    const widgets = surface.cols.flat();
+    for (const [id, place] of Object.entries(all).filter(([id]) => id !== groupId).sort((a, b) => a[1][1] - b[1][1])) {
+      const moved = [...place];
+      const widget = widgets.find((o) => o.id === id);
+      while (obstacles(surface, settled, widget).some((p) => clash(p, moved))) moved[1]++;
+      all[id] = moved;
+      settled.set(id, moved);
+    }
+    this.renderPreview();
+  }
+
+  /** Carte tirée hors de sa surface : vers un groupe, un onglet, une colonne ou la page. */
+  transfer(id, zone, x, y) {
+    const target = zone && !/^c\d$/.test(zone) ? this.find(zone.split(":")[0]).w : null;
+    const group = target?.free && !zone.includes(":") ? target : null;
+    const at = group ? this.cellAt(x, y, this.board(this.inner(group))) : !zone && this.free ? this.cellAt(x, y) : null;
+    this.snap();
+    const found = this.find(id);
+    const [moved] = found.list.splice(found.i, 1);
+    if (group) this.putInside(group, moved, at);
+    else if (!zone && this.free) {
+      const places = this.places();
+      delete moved.span;
+      this.page.cols[0].push(moved);
+      this.page.layout[this.layoutKey()] = places;
+      this.putNew(moved, at);
+    } else {
+      moved.span ??= 12;
+      this.listOf(zone || "c0").push(moved);
+    }
+    this.sel = moved.id;
+    this.changed();
+    this.roomFor(group?.id);
+  }
+
+  /** Les cartes d'un groupe restent là où l'aperçu les dessine, et deviennent déplaçables. */
+  freeGroup(id) {
+    this.snap();
+    this.render();
+    const group = this.find(id).w;
+    const zone = this.shadowRoot.querySelector(`.screen .it[data-id="${id}"] .flow[data-zone="${id}"]`);
+    const found = [];
+    if (zone) {
+      const box = zone.getBoundingClientRect();
+      const scale = box.width / zone.offsetWidth;
+      const cell = (zone.offsetWidth + 9) / COLS;
+      for (const w of group.items || []) {
+        const el = zone.querySelector(`:scope > .it[data-id="${w.id}"]`);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        found.push([w.id, fit([(r.left - box.left) / scale / cell, (r.top - box.top) / scale / ROW, (r.width / scale + 9) / cell, Math.ceil((r.height / scale + 9) / ROW)])]);
+      }
+    }
+    const placed = [];
+    const layout = {};
+    for (const [item, place] of found.sort((a, b) => a[1][1] - b[1][1] || a[1][0] - b[1][0])) {
+      while (placed.some((p) => clash(p, place))) place[1]++;
+      placed.push(place);
+      layout[item] = place;
+    }
+    group.free = true;
+    group.layout = { landscape: layout, portrait: clone(layout) };
+    this.changed();
+    this.roomFor(id);
+  }
+
+  /** Retour à la suite de cartes, dans l'ordre où elles sont posées. */
+  listGroup(id) {
+    this.snap();
+    const group = this.find(id).w;
+    const places = resolve(this.inner(group), this.format);
+    group.items.sort((a, b) => places.get(a.id)[1] - places.get(b.id)[1] || places.get(a.id)[0] - places.get(b.id)[0]);
+    for (const w of group.items) w.span = SPANS.map(([v]) => v).reduce((best, v) => (Math.abs(v * 2 - places.get(w.id)[2]) < Math.abs(best * 2 - places.get(w.id)[2]) ? v : best));
+    delete group.free;
+    delete group.layout;
+    this.changed();
+  }
+
   /** Case de la grille sous le pointeur. */
-  cellAt(x, y) {
-    const board = this.board();
+  cellAt(x, y, board = this.board()) {
     const r = board?.getBoundingClientRect();
     if (!r || x < r.left || x > r.right || y < r.top - 20) return null;
     const scale = r.width / board.offsetWidth;
@@ -1167,8 +1320,8 @@ class DashPanel extends HTMLElement {
   }
 
   moveFree(event, drag, again) {
-    const board = this.board();
-    const scroller = board.parentElement;
+    const board = this.board(drag.surface);
+    const scroller = board.closest(".freeform, .pfree, .col");
     drag.scrolled ??= scroller.scrollTop;
     drag.last = { clientX: event.clientX, clientY: event.clientY };
     const cell = board.querySelector(`[data-cell="${drag.free}"]`);
@@ -1184,20 +1337,30 @@ class DashPanel extends HTMLElement {
     cell.style.width = `${(drag.place[2] / COLS) * 100}%`;
     cell.style.height = `${drag.place[3] * ROW}px`;
     board.style.height = `${Math.max(board.offsetHeight, (drag.place[1] + drag.place[3]) * ROW)}px`;
-    // lâchée sur une carte groupe, elle y entre
+    // lâchée sur un groupe elle y entre, tirée hors du sien elle en sort
     this.clearMarks();
-    drag.group = null;
-    if (!drag.size && !["group", "tabs"].includes(this.find(drag.free).w.type)) {
-      cell.style.pointerEvents = "none";
-      const zone = this.shadowRoot.elementFromPoint(event.clientX, event.clientY)?.closest(".screen [data-zone]");
-      cell.style.pointerEvents = "";
-      if (zone) { drag.group = zone.dataset.zone; zone.classList.add("zone-on"); }
-    }
-    const others = obstacles(this.page, resolve(this.page, this.format), this.find(drag.free).w);
-    drag.bad = !drag.group && others.some((p) => clash(p, drag.place));
+    delete drag.into;
+    if (!drag.size && !["group", "tabs"].includes(this.find(drag.free).w.type)) this.target(event, drag, cell);
+    const others = obstacles(drag.surface, resolve(drag.surface, this.format), this.find(drag.free).w);
+    drag.bad = drag.into === undefined && others.some((p) => clash(p, drag.place));
     cell.classList.add("moving");
     cell.classList.toggle("bad", drag.bad);
     if (!again) this.autoScroll(drag, scroller);
+  }
+
+  target(event, drag, cell) {
+    cell.style.pointerEvents = "none";
+    const under = this.shadowRoot.elementFromPoint(event.clientX, event.clientY);
+    cell.style.pointerEvents = "";
+    if (!under?.closest(".screen")) return;
+    const home = drag.surface === this.page ? null : drag.surface.id;
+    const hit = under.closest(".screen [data-zone], .screen [data-group]");
+    let zone = hit?.dataset.zone || hit?.dataset.group || null;
+    if (zone && /^c\d$/.test(zone) && this.free) zone = null;
+    if (zone === home || (home && under.closest(`.it[data-id="${home}"]`) && (!zone || !under.closest(`.it[data-id="${home}"] [data-zone]`)))) return;
+    if (!zone && !home) return;
+    drag.into = zone;
+    hit?.classList.add("zone-on");
   }
 
   /** Carte tirée près du haut ou du bas de l'écran : la page défile tant qu'on y reste. */
@@ -1217,7 +1380,7 @@ class DashPanel extends HTMLElement {
   /** Cartes superposées sous le pointeur : la suivante après celle déjà choisie. */
   below(drag) {
     const found = new Set(this.shadowRoot.elementsFromPoint(drag.x, drag.y).map((e) => e.closest?.(".screen [data-cell]")?.dataset.cell).filter(Boolean));
-    const pile = this.page.cols.flat().map((w) => w.id).filter((id) => found.has(id));
+    const pile = (this.surface(this.sel) || this.page).cols.flat().map((w) => w.id).filter((id) => found.has(id));
     return pile.length > 1 ? pile[(pile.indexOf(this.sel) + 1) % pile.length] : null;
   }
 
@@ -1227,32 +1390,30 @@ class DashPanel extends HTMLElement {
     this.shown = null;
     const scroller = cell?.closest(".freeform, .pfree");
     if (!scroller) return;
-    const top = cell.offsetTop + cell.closest(".board").offsetTop;
-    if (top < scroller.scrollTop || top + cell.offsetHeight > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = Math.max(0, top - 40);
+    const box = scroller.getBoundingClientRect();
+    const scale = box.height / scroller.offsetHeight;
+    const r = cell.getBoundingClientRect();
+    const top = (r.top - box.top) / scale + scroller.scrollTop;
+    if (r.top < box.top || r.bottom > box.bottom) scroller.scrollTop = Math.max(0, top - 40);
   }
 
   dropFree(drag) {
     this.clearMarks();
-    if (drag.group) {
-      this.snap();
-      const found = this.find(drag.free);
-      const [moved] = found.list.splice(found.i, 1);
-      moved.span ??= 12;
-      this.listOf(drag.group).push(moved);
-      return this.changed();
-    }
+    if (drag.into !== undefined) return this.transfer(drag.free, drag.into, drag.x2, drag.y2);
     // chevauchement refusé : la carte revient à sa place
     if (drag.bad || !drag.place || drag.place.join() === drag.from.join()) return this.renderPreview();
     this.snap();
-    this.places()[drag.free] = drag.place;
+    this.places(drag.surface)[drag.free] = drag.place;
     this.changed();
+    this.roomFor(drag.surface.id);
   }
 
   nudge(event) {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     const el = event.composedPath()[0];
-    if (!step || this.tab !== "dash" || !this.sel || !this.free || el.closest?.("input,select,textarea")) return;
-    const current = resolve(this.page, this.format).get(this.sel);
+    const surface = this.tab === "dash" && this.sel && this.surface(this.sel);
+    if (!step || !surface || el.closest?.("input,select,textarea")) return;
+    const current = resolve(surface, this.format).get(this.sel);
     if (!current) return;
     event.preventDefault();
     const [x, y, w, h] = current;
@@ -1260,15 +1421,17 @@ class DashPanel extends HTMLElement {
   }
 
   setPlace(place, tag) {
-    const others = obstacles(this.page, resolve(this.page, this.format), this.find(this.sel).w);
+    const surface = this.surface(this.sel);
+    const others = obstacles(surface, resolve(surface, this.format), this.find(this.sel).w);
     if (others.some((p) => clash(p, place))) return this.render();
     this.snap(tag);
-    this.places()[this.sel] = place;
+    this.places(surface)[this.sel] = place;
     this.changed();
+    this.roomFor(surface.id);
   }
 
   placeFields(w) {
-    const [x, y, width, height] = resolve(this.page, this.format).get(w.id);
+    const [x, y, width, height] = resolve(this.surface(w.id), this.format).get(w.id);
     const box = (label, i, value, min, max) => `<label><span>${label}</span><input type="number" data-k="pos.${i}" value="${value}" min="${min}" max="${max}"></label>`;
     return `<div class="placebox">${box("Gauche", 0, x, 0, COLS - 1)}${box("Haut", 1, y, 0, 2000)}${box("Largeur", 2, width, 2, COLS)}${box("Hauteur", 3, height, 3, 400)}</div>`;
   }
@@ -1345,7 +1508,7 @@ class DashPanel extends HTMLElement {
     const host = this.shadowRoot.getElementById("cpreview");
     const w = host && this.find(this.composer)?.w;
     if (!w) return;
-    const [, , cw, ch] = (this.free && resolve(this.page, this.format).get(w.id)) || [0, 0, ...defaultSize(w)];
+    const [, , cw, ch] = (this.surface(w.id) && resolve(this.surface(w.id), this.format).get(w.id)) || [0, 0, ...defaultSize(w)];
     const width = Math.round(cw * 51.5), height = ch * ROW;
     const fake = { style: { ...(this.profile.style || {}), nav: "none", size: 100 }, popups: [], pages: [{ name: "", free: true, margin: 0, cols: [[w]], layout: { landscape: { [w.id]: [0, 0, 24, ch] } } }] };
     const assets = { format: "landscape", image: (id) => this.image(id), history: (entity, hours) => this.curve(entity, hours), text: (source) => this.renderText(source) };
@@ -1447,15 +1610,13 @@ class DashPanel extends HTMLElement {
     }
     const tab = path.find((n) => n.dataset.page !== undefined);
     if (tab) { this.drag = { page: Number(tab.dataset.page), x: event.clientX, y: event.clientY }; return; }
-    if (this.free) {
-      const grip = path.find((n) => n.dataset.grip)?.dataset.grip;
-      const cell = path.find((n) => n.dataset.cell)?.dataset.cell;
-      // une carte dans un groupe se range dans le groupe, comme avant
-      if (cell && (grip || path.find((n) => n.classList?.contains("it"))?.dataset.id === cell)) {
-        event.preventDefault();
-        this.drag = { free: grip || cell, size: Boolean(grip), from: resolve(this.page, this.format).get(grip || cell), x: event.clientX, y: event.clientY };
-        return;
-      }
+    const grip = path.find((n) => n.dataset.grip)?.dataset.grip;
+    const cell = path.find((n) => n.dataset.cell)?.dataset.cell;
+    const surface = cell && this.surface(grip || cell);
+    if (surface && (grip || path.find((n) => n.classList?.contains("it"))?.dataset.id === cell)) {
+      event.preventDefault();
+      this.drag = { free: grip || cell, size: Boolean(grip), surface, from: resolve(surface, this.format).get(grip || cell), x: event.clientX, y: event.clientY };
+      return;
     }
     const add = path.find((n) => n.dataset.add)?.dataset.add;
     const id = path.find((n) => n.classList?.contains("it"))?.dataset.id;
@@ -1561,6 +1722,13 @@ class DashPanel extends HTMLElement {
     else {
       const found = this.find(drag.id);
       [moved] = found.list.splice(found.i, 1);
+    }
+    const into = !to.zone.includes(":") && !/^c\d$/.test(to.zone) && this.find(to.zone)?.w;
+    if (into?.free) {
+      this.putInside(into, moved, this.cellAt(drag.x2, drag.y2, this.board(this.inner(into))));
+      this.sel = moved.id;
+      this.changed();
+      return this.roomFor(into.id);
     }
     const list = this.listOf(to.zone);
     const at = list.findIndex((w) => w.id === to.before);
@@ -1871,13 +2039,16 @@ class DashPanel extends HTMLElement {
       this.snap();
       const w = this.newWidget(add);
       const current = this.sel && this.find(this.sel);
-      if (current?.w.type === "group" && add !== "group" && add !== "tabs") current.w.items.push(w);
+      const into = current?.w.type === "group" && add !== "group" && add !== "tabs" ? current.w : null;
+      if (into?.free) this.putInside(into, w);
+      else if (into) into.items.push(w);
       else {
         const columns = this.page.cols;
         (current ? columns[current.c] : columns.reduce((a, c) => (c.length < a.length ? c : a))).push(w);
       }
       this.sel = w.id;
-      return this.changed();
+      this.changed();
+      return this.roomFor(into?.free && into.id);
     }
     if (format) { this.format = format; return this.render(); }
     if (cols) { this.snap(); this.setColumns(this.page, Number(cols)); return this.changed(); }
@@ -1973,9 +2144,10 @@ class DashPanel extends HTMLElement {
         this.snap();
         const copy = freshIds(clone(found.w));
         // placement libre : la copie garde la taille de la carte, dans chaque format réglé
-        if (this.free && !found.group) {
-          this.places();
-          for (const places of Object.values(this.page.layout)) {
+        const surface = this.surface(found.w.id);
+        if (surface) {
+          this.places(surface);
+          for (const places of Object.values(surface.layout)) {
             if (!places[found.w.id]) continue;
             const [x, y, width, height] = places[found.w.id];
             const others = Object.values(places);
@@ -2056,20 +2228,23 @@ class DashPanel extends HTMLElement {
         this.snap();
         delete this.page.layout?.[this.format];
         delete this.page.window?.[this.format];
+        for (const group of this.freeGroups) delete group.layout?.[this.format];
         return this.changed();
       case "own-phone": {
         this.snap();
         // les hauteurs sont réduites comme à l'écran, pour partir de la même allure
         const scale = Math.min(1, 390 / this.refSize()[0]);
-        const rows = [...resolve(this.page, "portrait")].sort((a, b) => a[1][1] - b[1][1] || a[1][0] - b[1][0]);
-        const placed = new Map();
-        (this.page.layout ||= {}).phone = Object.fromEntries(rows.map(([id, [x, y, w, h]]) => {
-          const place = [x, Math.round(y * scale), w, Math.max(3, Math.round(h * scale))];
-          const widget = this.page.cols.flat().find((o) => o.id === id);
-          while (obstacles(this.page, placed, widget).some((p) => clash(p, place))) place[1]++;
-          placed.set(id, place);
-          return [id, place];
-        }));
+        for (const surface of [this.page, ...this.freeGroups.map((group) => this.inner(group))]) {
+          const rows = [...resolve(surface, "portrait")].sort((a, b) => a[1][1] - b[1][1] || a[1][0] - b[1][0]);
+          const placed = new Map();
+          (surface.layout ||= {}).phone = Object.fromEntries(rows.map(([id, [x, y, w, h]]) => {
+            const place = [x, Math.round(y * scale), w, Math.max(3, Math.round(h * scale))];
+            const widget = surface.cols.flat().find((o) => o.id === id);
+            while (obstacles(surface, placed, widget).some((p) => clash(p, place))) place[1]++;
+            placed.set(id, place);
+            return [id, place];
+          }));
+        }
         return this.changed();
       }
       case "window-reset":
@@ -2100,6 +2275,8 @@ class DashPanel extends HTMLElement {
         this.snap();
         [...APPEARANCE, ...ELEMENTS].forEach(([key]) => { if (!(found.w.type === "banner" && key === "text_color")) delete found.w[key]; });
         return this.changed();
+      case "group-free": return this.freeGroup(this.sel);
+      case "group-list": return this.listGroup(this.sel);
       case "up": return swap(-1);
       case "down": return swap(1);
       case "left": return shift(-1);
@@ -2118,7 +2295,7 @@ class DashPanel extends HTMLElement {
       return this.setWindow(rect);
     }
     if (scope === "pos") {
-      const place = [...resolve(this.page, this.format).get(this.sel)];
+      const place = [...resolve(this.surface(this.sel), this.format).get(this.sel)];
       if (value !== "") place[Number(rest[0])] = Number(value);
       return this.setPlace(fit(place));
     }
@@ -2159,9 +2336,11 @@ class DashPanel extends HTMLElement {
       } else if (key.endsWith("_action")) {
         if (sub === "d") {
           const name = rest[2];
-          const kind = SRC_ACTIONS.find(([s]) => `shield_remote_center.${s}` === w[key].service)?.[2].find(([id]) => id === name)?.[2];
+          const kind = w[key].service === "remote.send_command" ? ({ num_repeats: "number", hold_secs: "number" })[name]
+            : SRC_ACTIONS.find(([s]) => `shield_remote_center.${s}` === w[key].service)?.[2].find(([id]) => id === name)?.[2];
           const data = (w[key].data ||= {});
           if (value === "" || (kind === "bool" && value === "0")) delete data[name];
+          else if (name === "command" && w[key].service === "remote.send_command" && value.includes(",")) data[name] = value.split(",").map((c) => c.trim()).filter(Boolean);
           else data[name] = kind === "bool" ? true : kind === "number" ? Number(value) : value;
           // « Remplacer » et « En direct » sont actifs d'office côté SRC : « Non » doit être envoyé
           if (kind === "bool" && value === "0" && name === "live") data[name] = false;
@@ -2170,6 +2349,8 @@ class DashPanel extends HTMLElement {
           if (value === "keyboard") {
             const shield = Object.keys(this._hass.states).find((id) => id.startsWith("media_player.shield"));
             w[key] = { action: "keyboard", ...(shield ? { entity: shield } : {}) };
+          } else if (value === "ir") {
+            w[key] = { action: "perform-action", service: "remote.send_command" };
           } else if (value === "src") {
             const shield = Object.keys(this._hass.states).find((id) => id.startsWith("media_player.shield"));
             w[key] = { action: "perform-action", service: "shield_remote_center.send_toast", ...(shield ? { target: shield } : {}) };
@@ -2402,8 +2583,8 @@ main.dash{max-width:none;padding:0;gap:0}
 /* « comme sur la tablette » : une carte masquée ne se voit ni ne se touche ; en colonnes, les suivantes remontent */
 #device.astablet .it.faded,#device.astablet .cell:has(>.it.faded){display:none}
 /* en édition : de la place sous la page pour y poser des cartes, et la limite de l'écran (sans ascenseur : il fausserait les largeurs) */
-#device .freeform .board{margin-bottom:320px}
-#device .freeform .board::after{content:"bas de l'écran";position:absolute;left:0;right:0;top:var(--fold,-99px);border-top:1px dashed #ffffff55;font-size:11px;color:#ffffff88;text-align:right;pointer-events:none}
+#device .freeform .board:not(.gboard){margin-bottom:320px}
+#device .freeform .board:not(.gboard)::after{content:"bas de l'écran";position:absolute;left:0;right:0;top:var(--fold,-99px);border-top:1px dashed #ffffff55;font-size:11px;color:#ffffff88;text-align:right;pointer-events:none}
 .dialog.yaml{display:flex;flex-direction:column;gap:10px;max-width:720px;padding:16px;overflow:auto}
 .yaml textarea{min-height:240px;font:13px/1.45 monospace;resize:vertical}
 .yaml .yfound ul{margin:4px 0 10px;padding-left:20px}.yaml .ynotes{color:var(--warning-color,#ff9800)}

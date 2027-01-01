@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -282,6 +283,14 @@ private fun Dashboard.group(widget: JSONObject): View {
     }
     val title = widget.optString("name")
     if (title.isNotEmpty()) box.addView(context.text(title, 14, bold = true).apply { setPadding(context.dp(4), context.dp(4), 0, context.dp(8)) })
+    if (widget.optBoolean("free")) {
+        // même grille que les pages ; elle déborde du retrait des cases pour rester alignée au titre
+        val surface = JSONObject().put("cols", JSONArray().put(widget.optJSONArray("items") ?: JSONArray()))
+        widget.optJSONObject("layout")?.let { surface.put("layout", it) }
+        val inset = context.dp(9) / 2
+        box.addView(board(surface, filled), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(-inset, -inset, -inset, -inset) })
+        return box
+    }
     val flow = Flow(context, widget.optInt("gap", if (filled) 4 else 9))
     widget.optJSONArray("items")?.objects()?.forEach { add(flow, it, filled) }
     box.addView(flow, MATCH_PARENT, WRAP_CONTENT)

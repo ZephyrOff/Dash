@@ -459,7 +459,8 @@ class Dashboard(
         return if (screen.widthPixels > screen.heightPixels) "landscape" else "portrait"
     }
 
-    private var freeform = false
+    /** Porte la carte en cours de pose dans une case : elle seule doit remplir sa case. */
+    private var cellHolder: Flow? = null
 
     private val refRatio get() = style.optInt("ref_height", 1280) / style.optInt("ref_width", 800).toFloat()
 
@@ -478,29 +479,31 @@ class Dashboard(
         return scroll
     }
 
-    private fun board(page: JSONObject): Board {
+    fun board(page: JSONObject, inGroup: Boolean = false): Board {
         val board = Board(context) { ids -> ids.any { it in expanded } }
         val places = Grid.resolve(page, format())
         val cols = page.getJSONArray("cols")
-        freeform = true
         (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }.forEach { widget ->
             val place = places[widget.getString("id")] ?: return@forEach
             // la case donne la taille : ni largeur en douzièmes ni marges propres
             val placed = JSONObject(widget.toString()).apply { remove("span"); remove("margin_top"); remove("margin_bottom") }
             val holder = Flow(context)
-            add(holder, placed, false)
+            cellHolder = holder
+            add(holder, placed, inGroup)
             val view = holder.getChildAt(0) ?: return@forEach
             holder.removeView(view)
             fill(view, placed)
             val ids = setOf(placed.getString("id")) + (placed.optJSONArray("items")?.objects()?.map { it.getString("id") } ?: emptyList())
             board.addView(view, Board.Spot(place, ids))
         }
-        freeform = false
+        cellHolder = null
         return board
     }
 
     /** Dans une case plus haute que lui, le contenu d'une carte se centre. */
     private fun fill(view: View, widget: JSONObject) {
+        // un groupe libre commence en haut : ses cartes ont leur propre place
+        if (widget.optString("type") == "group" && widget.optBoolean("free")) return
         if (view is LinearLayout && view.orientation == LinearLayout.VERTICAL && widget.optString("text_valign") != "top" && widget.optString("text_valign") != "bottom") {
             view.gravity = (view.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) or Gravity.CENTER_VERTICAL
         }
@@ -582,7 +585,7 @@ class Dashboard(
     }
 
     fun add(flow: Flow, widget: JSONObject, inGroup: Boolean) {
-        val built = if (widget.optJSONArray("rules") != null) changing(widget, inGroup) else draw(widget, inGroup) ?: return
+        val built = if (widget.optJSONArray("rules") != null) changing(widget, inGroup, flow === cellHolder) else draw(widget, inGroup) ?: return
         val margin = { key: String -> flow.context.dp(widget.optInt(key)) }
         flow.addView(built, Flow.Span(widget.optInt("span", 12), margin("margin_top"), margin("margin_bottom")))
         val rule = widget.optJSONObject("visible") ?: return
@@ -622,9 +625,8 @@ class Dashboard(
     }
 
     /** Widget à règles : redessiné quand une autre règle devient vraie. */
-    private fun changing(widget: JSONObject, inGroup: Boolean): View {
+    private fun changing(widget: JSONObject, inGroup: Boolean, sized: Boolean): View {
         val holder = FrameLayout(context)
-        val sized = freeform && !inGroup
         val rules = widget.getJSONArray("rules").objects()
         val entities = rules.map { it.optString("entity").ifEmpty { widget.optString("entity") } }
         var shown: Int? = null
