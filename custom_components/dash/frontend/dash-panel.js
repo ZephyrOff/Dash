@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.12.0";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.12.0";
-import { convert } from "./yaml-import.js?v=0.12.0";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.12.0";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.12.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.13.0";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.13.0";
+import { convert } from "./yaml-import.js?v=0.13.0";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.13.0";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.13.0";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -635,7 +635,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.12.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.13.0");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -960,6 +960,20 @@ class DashPanel extends HTMLElement {
       + field("Données (JSON, pour les boutons et les autres réglages)", `<textarea data-k="${key}.data" rows="3" spellcheck="false">${config.data ? esc(JSON.stringify(config.data, null, 1)) : ""}</textarea>`);
   }
 
+  visibilityFields(first) {
+    const test = (rule, key) => select("Condition", `${key}.invert`, rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", `${key}.state`, rule.state || "on");
+    const head = this.entityInput("Afficher seulement si…", "w.visible.entity", first.entity, []);
+    if (!first.entity) return head;
+    const more = first.more || [];
+    const rows = more.map((rule, i) => `<section class="group cond">${select("Lien", `w.visible.more.${i}.or`, rule.or ? 1 : 0, [[0, "ET (les deux)"], [1, "OU (l'un ou l'autre)"]])}
+      ${this.entityInput("Entité", `w.visible.more.${i}.entity`, rule.entity, [])}${test(rule, `w.visible.more.${i}`)}
+      <button data-cdel="${i}">Retirer la condition</button></section>`).join("");
+    const mixed = more.some((r) => r.or) && more.some((r) => !r.or);
+    return head + test(first, "w.visible") + rows
+      + (mixed ? '<p class="muted">Le ET passe avant le OU : « A ET B OU C » affiche la carte si A et B sont vraies, ou bien si C l\'est.</p>' : "")
+      + (more.length < 10 ? this.entityInput("Ajouter une condition", "w.visible.add", "", []) : "");
+  }
+
   inspector({ w, group }) {
     const type = TYPES[w.type];
     const filled = (key) => w[key] !== undefined && w[key] !== "";
@@ -1003,9 +1017,7 @@ class DashPanel extends HTMLElement {
     } else if (tab === "states") {
       body = this.rulesView(w);
     } else {
-      const rule = w.visible || {};
-      body = this.entityInput("Afficher seulement si…", "w.visible.entity", rule.entity, [])
-        + (rule.entity ? select("Condition", "w.visible.invert", rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", "w.visible.state", rule.state || "on") : "")
+      body = this.visibilityFields(w.visible || {})
         + (this.free ? '<p class="muted">Deux cartes qui ont chacune une condition peuvent être posées au même endroit. Dans l\'aperçu, retouche la pile pour choisir l\'autre.</p>' : "");
     }
     const free = Boolean(this.surface(w.id));
@@ -1574,7 +1586,7 @@ class DashPanel extends HTMLElement {
       ...(w.lines || []).map((r) => r.entity), ...(w.inputs || []).map((r) => r.entity), ...(w.servers || []).map((r) => r.entity), ...(w.toggles || []).map((r) => r.entity),
       ...(w.categories || []).flatMap((r) => r.entities || []), w.hum_entity, w.window_entity, w.mode_entity, w.energy_entity,
       w.entity, w.temp_entity, w.light_entity, w.power_entity, w.weather_entity, w.badge_entity, w.angle_entity, w.map_entity, w.floor_entity,
-      w.visible?.entity, ...(w.entities || []), ...(w.rooms || []), ...(w.rules || []).map((r) => r.entity),
+      w.visible?.entity, ...(w.visible?.more || []).map((r) => r.entity), ...(w.entities || []), ...(w.rooms || []), ...(w.rules || []).map((r) => r.entity),
     ]);
     return ids.filter(Boolean).map((id) => this._hass.states[id]);
   }
@@ -1965,6 +1977,13 @@ class DashPanel extends HTMLElement {
     if (part) { this.stylePart = part; this.palette = null; return this.render(); }
     if (palette) { this.palette = this.palette === palette ? null : palette; return this.render(); }
     if (rule) { this.ruleOpen = this.ruleOpen === Number(rule) ? -1 : Number(rule); this.palette = null; return this.render(); }
+    if (el.dataset.cdel !== undefined) {
+      this.snap();
+      const rule = this.find(this.sel).w.visible;
+      rule.more.splice(Number(el.dataset.cdel), 1);
+      if (!rule.more.length) delete rule.more;
+      return this.changed();
+    }
     if (rdrop || rmove || rdel) {
       const w = this.find(this.sel).w;
       this.snap();
@@ -2331,7 +2350,20 @@ class DashPanel extends HTMLElement {
         else delete w.tap_action;
       } else if (key === "visible") {
         const rule = (w.visible ||= {});
-        rule[sub] = sub === "invert" ? value === "1" : value;
+        if (sub === "add") {
+          if (value) (rule.more ||= []).push({ entity: value });
+        } else if (sub === "more") {
+          const [, , index, part] = rest;
+          const other = rule.more[Number(index)];
+          if (part === "entity" && !value) rule.more.splice(Number(index), 1);
+          else other[part] = part === "invert" || part === "or" ? value === "1" : value;
+        } else rule[sub] = sub === "invert" ? value === "1" : value;
+        // première condition vidée : la suivante prend sa place
+        if (!rule.entity && rule.more?.length) {
+          const { or, ...next } = rule.more.shift();
+          Object.assign(rule, { state: undefined, invert: undefined }, next);
+        }
+        if (rule.more && !rule.more.length) delete rule.more;
         if (!rule.entity) delete w.visible;
       } else if (key.endsWith("_action")) {
         if (sub === "d") {

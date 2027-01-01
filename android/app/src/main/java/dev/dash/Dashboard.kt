@@ -589,11 +589,20 @@ class Dashboard(
         val margin = { key: String -> flow.context.dp(widget.optInt(key)) }
         flow.addView(built, Flow.Span(widget.optInt("span", 12), margin("margin_top"), margin("margin_bottom")))
         val rule = widget.optJSONObject("visible") ?: return
-        val entity = rule.optString("entity")
-        if (entity.isEmpty()) return
-        watch(listOf(entity)) {
-            val match = (state(entity).state == rule.optString("state").ifEmpty { "on" }) != rule.optBoolean("invert")
-            built.visibility = if (match) View.VISIBLE else View.GONE
+        if (rule.optString("entity").isEmpty()) return
+        val rules = listOf(rule) + (rule.optJSONArray("more")?.objects() ?: emptyList())
+        watch(rules.map { it.optString("entity") }) {
+            // le ET passe avant le OU, comme dans l'aperçu (preview.js)
+            var some = false
+            var all = true
+            rules.forEachIndexed { i, it ->
+                if (i > 0 && it.optBoolean("or")) {
+                    some = some || all
+                    all = true
+                }
+                all = all && (state(it.optString("entity")).state == it.optString("state").ifEmpty { "on" }) != it.optBoolean("invert")
+            }
+            built.visibility = if (some || all) View.VISIBLE else View.GONE
         }
     }
 

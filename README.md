@@ -58,6 +58,13 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.13.0
+
+Installer **l'intégration et l'application**.
+
+- **Plusieurs conditions de visibilité**, reliées par **ET** ou **OU** (onglet Visibilité, « Ajouter une condition »). Le ET passe avant le OU.
+- L'import YAML reprend les cartes `conditional` à plusieurs conditions.
+
 ## Nouveau en 0.12.0
 
 Installer **l'intégration et l'application**.

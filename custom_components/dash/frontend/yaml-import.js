@@ -1,6 +1,6 @@
 // Import d'une carte Lovelace : son YAML (déjà lu) devient des widgets Dash natifs.
 // Ce qui n'a pas d'équivalent est signalé dans `notes`, jamais perdu en silence.
-import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.12.0";
+import { COMPOSABLE, TYPES, SPANS } from "./schema.js?v=0.13.0";
 
 const domain = (id) => String(id || "").split(".")[0];
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -277,10 +277,20 @@ const CARDS = {
   }),
   conditional(card, notes) {
     const found = convertCard(card.card, notes);
-    const [first, ...others] = list(card.conditions);
-    const entity = first?.entity, state = first?.state ?? first?.state_not;
-    if (others.length || !ENTITY.test(entity || "") || typeof state !== "string" || (first.condition && first.condition !== "state")) notes.push("condition d'affichage trop complexe : non reprise");
-    else for (const w of found) w.visible = { entity, state, invert: first.state === undefined };
+    let conditions = list(card.conditions);
+    const either = conditions.length === 1 && conditions[0]?.condition === "or";
+    if (either) conditions = list(conditions[0].conditions);
+    const rules = conditions.map((c) => {
+      const state = c?.state ?? c?.state_not;
+      const simple = ENTITY.test(c?.entity || "") && typeof state === "string" && (!c.condition || c.condition === "state");
+      return simple ? { entity: c.entity, state, invert: c.state === undefined } : null;
+    });
+    if (!rules.length || rules.length > 11 || rules.includes(null)) notes.push("condition d'affichage trop complexe : non reprise");
+    else {
+      const [first, ...more] = rules;
+      const visible = more.length ? { ...first, more: more.map((r) => (either ? { ...r, or: true } : r)) } : first;
+      for (const w of found) w.visible = visible;
+    }
     return found;
   },
   "vertical-stack": (c, n) => list(c.cards).flatMap((x) => convertCard(x, n)),

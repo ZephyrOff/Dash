@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.12.0";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.12.0";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.13.0";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.13.0";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -476,10 +476,16 @@ function content(w, ctx) {
   }
 }
 
+/** Conditions d'affichage : le ET passe avant le OU. Dashboard.kt fait le même calcul. */
 export function visible(w, hass) {
-  const rule = w.visible;
-  if (!rule?.entity) return true;
-  return (hass.states[rule.entity]?.state === (rule.state || "on")) !== Boolean(rule.invert);
+  const first = w.visible;
+  if (!first?.entity) return true;
+  let some = false, all = true;
+  for (const [i, rule] of [first, ...(first.more || [])].entries()) {
+    if (i && rule.or) { some ||= all; all = true; }
+    all &&= (hass.states[rule.entity]?.state === (rule.state || "on")) !== Boolean(rule.invert);
+  }
+  return some || all;
 }
 
 // couleurs par élément, transmises à la feuille de style

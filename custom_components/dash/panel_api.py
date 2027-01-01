@@ -108,7 +108,13 @@ BASE_WIDGET = {
     **{vol.Optional(k): COLOR for k in ELEMENT_COLORS},
     vol.Optional("span"): vol.In([12, 9, 8, 6, 4, 3, 0]),
     vol.Optional("perm"): vol.In(["read", "cmd", "pin"]),
-    vol.Optional("visible"): {vol.Optional("entity"): ENTITY, vol.Optional("state"): TEXT, vol.Optional("invert"): bool},
+    # la première condition, puis les suivantes reliées par ET (défaut) ou OU
+    vol.Optional("visible"): {
+        vol.Optional("entity"): ENTITY, vol.Optional("state"): TEXT, vol.Optional("invert"): bool,
+        vol.Optional("more"): vol.All(
+            [{vol.Required("entity"): ENTITY, vol.Optional("state"): TEXT, vol.Optional("invert"): bool, vol.Optional("or"): bool}], vol.Length(max=10)
+        ),
+    },
     **{vol.Optional(f"{g}_action"): ACTION for g in GESTURES},
     **{vol.Optional(k): ENTITY for k in ENTITY_KEYS},
     **{vol.Optional(k): [ENTITY] for k in ENTITY_LISTS},
