@@ -108,6 +108,9 @@ BASE_WIDGET = {
     **{vol.Optional(k): COLOR for k in ELEMENT_COLORS},
     vol.Optional("span"): vol.In([12, 9, 8, 6, 4, 3, 0]),
     vol.Optional("perm"): vol.In(["read", "cmd", "pin"]),
+    # posée par-dessus d'autres cartes ; la plus grande profondeur est devant
+    vol.Optional("overlap"): bool,
+    vol.Optional("layer"): vol.All(int, vol.Range(min=-100, max=100)),
     # la première condition, puis les suivantes reliées par ET (défaut) ou OU
     vol.Optional("visible"): {
         vol.Optional("entity"): ENTITY, vol.Optional("state"): TEXT, vol.Optional("invert"): bool,

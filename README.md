@@ -58,6 +58,13 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.14.0
+
+Installer **l'intégration et l'application**.
+
+- **Superposer des cartes** (placement libre) : sélectionner la carte, **Superposable : Oui**, puis la poser sur les autres. **Premier plan** et **Arrière-plan** règlent la profondeur.
+- Dans l'aperçu, retoucher la carte sélectionnée choisit celle du dessous.
+
 ## Nouveau en 0.13.0
 
 Installer **l'intégration et l'application**.

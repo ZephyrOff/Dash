@@ -1,6 +1,6 @@
 // Aperçu fidèle de la tablette : mêmes dimensions (1 px = 1 dp) et mêmes règles que l'application.
-import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.13.0";
-import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.13.0";
+import { COLS, ROW, popupRect, resolve } from "./grid.js?v=0.14.0";
+import { BACKGROUNDS, HALO, TEMPLATE_TYPES, TYPES, activeRule, ruled, REMOTE_KEYS, REMOTE_DEFAULT, COMPOSABLE } from "./schema.js?v=0.14.0";
 
 export const DEVICES = {
   t805: ["Galaxy Tab S 10.5 (SM-T805)", 1280, 800],
@@ -629,7 +629,8 @@ function groupBody(w, ctx) {
 function boardHTML(page, ctx, least, cls = "board") {
   const places = resolve(page, ctx.format || "landscape");
   const rows = [...places.values()].reduce((m, p) => Math.max(m, p[1] + p[3]), least);
-  return `<div class="${cls}" style="height:${rows * ROW}px">${page.cols.flat().map((w) => {
+  // l'ordre du document fait la profondeur
+  return `<div class="${cls}" style="height:${rows * ROW}px">${page.cols.flat().sort((a, b) => (a.layer || 0) - (b.layer || 0)).map((w) => {
     const [x, y, cw, ch] = places.get(w.id);
     const handle = w.id === ctx.selected ? `<span class="grip" data-grip="${esc(w.id)}" title="Redimensionner"></span>` : "";
     return `<div class="cell" data-cell="${esc(w.id)}" style="left:${(x / COLS) * 100}%;top:${y * ROW}px;width:${(cw / COLS) * 100}%;height:${ch * ROW}px">${widget({ ...w, span: 12, margin_top: 0, margin_bottom: 0 }, ctx)}${handle}</div>`;
@@ -737,7 +738,7 @@ export const PREVIEW_CSS = `
 .screen .col{flex:none;overflow-y:auto;scrollbar-width:none;outline:1px dashed #ffffff30;outline-offset:-6px;border-radius:14px}
 .screen .col>.flow{min-height:100%;box-sizing:border-box;padding-top:20px}
 .screen .freeform{width:100%;height:100%;overflow-y:auto;scrollbar-width:none;box-sizing:border-box}
-.screen .board{position:relative;min-height:100%}
+.screen .board{position:relative;min-height:100%;isolation:isolate}
 .screen .cell{position:absolute;box-sizing:border-box;padding:4.5px}
 .screen .cell>.it{width:100%!important;height:100%;margin:0!important;display:flex;flex-direction:column}
 .screen .cell>.it>*{flex:1 1 auto;min-height:0}

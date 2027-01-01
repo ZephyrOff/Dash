@@ -483,7 +483,8 @@ class Dashboard(
         val board = Board(context) { ids -> ids.any { it in expanded } }
         val places = Grid.resolve(page, format())
         val cols = page.getJSONArray("cols")
-        (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }.forEach { widget ->
+        // les cartes ajoutées en dernier se dessinent par-dessus : on les range par profondeur
+        (0 until cols.length()).flatMap { cols.getJSONArray(it).objects() }.sortedBy { it.optInt("layer") }.forEach { widget ->
             val place = places[widget.getString("id")] ?: return@forEach
             // la case donne la taille : ni largeur en douzièmes ni marges propres
             val placed = JSONObject(widget.toString()).apply { remove("span"); remove("margin_top"); remove("margin_bottom") }

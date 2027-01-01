@@ -52,6 +52,10 @@ object Grid {
     /** Position de chaque widget : celle enregistrée pour ce format, sinon calculée. */
     private fun conditional(widget: JSONObject) = widget.optJSONObject("visible")?.optString("entity").orEmpty().isNotEmpty()
 
+    /** Paire qui a le droit de se recouvrir (même règle que grid.js). */
+    private fun stackable(a: JSONObject, b: JSONObject) =
+        a.optBoolean("overlap") || b.optBoolean("overlap") || (conditional(a) && conditional(b))
+
     fun resolve(page: JSONObject, format: String): LinkedHashMap<String, Place> {
         // le téléphone non réglé est la version verticale, à l'identique
         if (format == "phone" && page.optJSONObject("layout")?.has("phone") != true) return resolve(page, "portrait")
@@ -76,11 +80,16 @@ object Grid {
                 h = from.h
             }
             // superposée sur le format d'origine : elle reste superposée ici
-            val twin = if (base != null && conditional(widget)) widgets.firstOrNull {
+            val twin = if (base != null) widgets.firstOrNull {
                 val other = it.getString("id")
-                other != id && conditional(it) && other in out && base[other]!!.clashes(base[id]!!)
+                other != id && stackable(widget, it) && other in out && base[other]!!.clashes(base[id]!!)
             } else null
-            out[id] = twin?.let { out[it.getString("id")]!!.let { place -> Place(place.x, place.y, w, h) } } ?: spot(out.values, w, h)
+            out[id] = twin?.let {
+                // le décalage entre les deux cartes est conservé
+                val other = it.getString("id")
+                val place = out[other]!!
+                Place((place.x + base!![id]!!.x - base[other]!!.x).coerceIn(0, COLS - w), maxOf(0, place.y + base[id]!!.y - base[other]!!.y), w, h)
+            } ?: spot(out.values, w, h)
         }
         return out
     }

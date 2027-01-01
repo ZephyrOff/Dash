@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.13.0";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.13.0";
-import { convert } from "./yaml-import.js?v=0.13.0";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.13.0";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.13.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.14.0";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.14.0";
+import { convert } from "./yaml-import.js?v=0.14.0";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.14.0";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.14.0";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -635,7 +635,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.13.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.14.0");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -1370,7 +1370,8 @@ class DashPanel extends HTMLElement {
     let zone = hit?.dataset.zone || hit?.dataset.group || null;
     if (zone && /^c\d$/.test(zone) && this.free) zone = null;
     if (zone === home || (home && under.closest(`.it[data-id="${home}"]`) && (!zone || !under.closest(`.it[data-id="${home}"] [data-zone]`)))) return;
-    if (!zone && !home) return;
+    // une carte superposable se pose sur un groupe sans y entrer
+    if (!home && (!zone || this.find(drag.free).w.overlap)) return;
     drag.into = zone;
     hit?.classList.add("zone-on");
   }
@@ -1442,10 +1443,19 @@ class DashPanel extends HTMLElement {
     this.roomFor(surface.id);
   }
 
+  /** Met la carte devant (1) ou derrière (-1) toutes celles de sa surface. */
+  setLayer(w, side) {
+    const others = this.surface(w.id).cols.flat().filter((o) => o.id !== w.id).map((o) => o.layer || 0);
+    const layer = Math.max(-100, Math.min(100, side > 0 ? Math.max(0, ...others) + 1 : Math.min(0, ...others) - 1));
+    w.layer = layer;
+  }
+
   placeFields(w) {
     const [x, y, width, height] = resolve(this.surface(w.id), this.format).get(w.id);
     const box = (label, i, value, min, max) => `<label><span>${label}</span><input type="number" data-k="pos.${i}" value="${value}" min="${min}" max="${max}"></label>`;
-    return `<div class="placebox">${box("Gauche", 0, x, 0, COLS - 1)}${box("Haut", 1, y, 0, 2000)}${box("Largeur", 2, width, 2, COLS)}${box("Hauteur", 3, height, 3, 400)}</div>`;
+    return `<div class="placebox">${box("Gauche", 0, x, 0, COLS - 1)}${box("Haut", 1, y, 0, 2000)}${box("Largeur", 2, width, 2, COLS)}${box("Hauteur", 3, height, 3, 400)}</div>`
+      + select("Superposable", "w.overlap", w.overlap ? 1 : 0, [[0, "Non"], [1, "Oui"]])
+      + (w.overlap ? '<div class="moves"><button data-layer="1">Premier plan</button><button data-layer="-1">Arrière-plan</button></div>' : "");
   }
 
   /** Les listes courtes deviennent des boutons ; le <select> caché reste la valeur. */
@@ -1562,8 +1572,12 @@ class DashPanel extends HTMLElement {
     const page = host.querySelector(".freeform");
     const screen = host.querySelector(".screen .zoom");
     if (page && screen) page.style.setProperty("--fold", `${screen.offsetHeight - parseFloat(page.style.paddingTop || 0)}px`);
-    // cartes superposées : celle qu'on règle passe devant, sinon celle que sa condition montre
-    for (const cell of host.querySelectorAll(".cell")) cell.style.zIndex = cell.dataset.cell === this.sel ? 2 : cell.querySelector(".it.faded") ? 0 : 1;
+    // cartes à condition empilées : la masquée passe derrière, celle qu'on règle devant.
+    // Les cartes superposables gardent leur profondeur réelle.
+    for (const cell of host.querySelectorAll(".cell")) {
+      const w = this.find(cell.dataset.cell)?.w;
+      cell.style.zIndex = w?.overlap ? "" : cell.dataset.cell === this.sel ? 2 : cell.querySelector(":scope > .it.faded") ? -1 : "";
+    }
     if (this.shown) this.reveal(host);
     host.querySelectorAll(".col").forEach((c, i) => (c.scrollTop = tops[i] || 0));
     this._seen = this.entityStates();
@@ -1977,6 +1991,11 @@ class DashPanel extends HTMLElement {
     if (part) { this.stylePart = part; this.palette = null; return this.render(); }
     if (palette) { this.palette = this.palette === palette ? null : palette; return this.render(); }
     if (rule) { this.ruleOpen = this.ruleOpen === Number(rule) ? -1 : Number(rule); this.palette = null; return this.render(); }
+    if (el.dataset.layer !== undefined) {
+      this.snap();
+      this.setLayer(this.find(this.sel).w, Number(el.dataset.layer));
+      return this.changed();
+    }
     if (el.dataset.cdel !== undefined) {
       this.snap();
       const rule = this.find(this.sel).w.visible;
@@ -2348,6 +2367,14 @@ class DashPanel extends HTMLElement {
       } else if (key === "_page") {
         if (value) w.tap_action = { action: "navigate", page: value };
         else delete w.tap_action;
+      } else if (key === "overlap") {
+        if (value === "1") {
+          w.overlap = true;
+          this.setLayer(w, 1);
+        } else {
+          delete w.overlap;
+          delete w.layer;
+        }
       } else if (key === "visible") {
         const rule = (w.visible ||= {});
         if (sub === "add") {

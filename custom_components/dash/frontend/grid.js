@@ -24,9 +24,12 @@ export const fit = ([x, y, w, h]) => {
 // deux cartes à condition d'affichage peuvent se partager la place : l'une ou l'autre se montre
 export const conditional = (w) => Boolean(w?.visible?.entity);
 
-/** Les positions qui gênent ce widget : toutes les autres, sauf entre cartes conditionnelles. */
+// paire qui a le droit de se recouvrir : l'une est superposable, ou les deux sont à condition
+const stackable = (a, b) => Boolean(a?.overlap || b?.overlap || (conditional(a) && conditional(b)));
+
+/** Les positions qui gênent ce widget : toutes les autres, sauf celles qu'il a le droit de recouvrir. */
 export function obstacles(page, places, widget) {
-  const shared = conditional(widget) ? new Set(page.cols.flat().filter(conditional).map((w) => w.id)) : new Set();
+  const shared = new Set(page.cols.flat().filter((w) => stackable(widget, w)).map((w) => w.id));
   return [...places].filter(([id]) => id !== widget?.id && !shared.has(id)).map(([, place]) => place);
 }
 
@@ -59,8 +62,11 @@ export function resolve(page, format) {
       h = from[3];
     }
     // superposée sur le format d'origine : elle reste superposée ici
-    const twin = base && conditional(widget) && widgets.find((o) => o.id !== widget.id && conditional(o) && out.has(o.id) && clash(base.get(o.id), base.get(widget.id)));
-    out.set(widget.id, twin ? [out.get(twin.id)[0], out.get(twin.id)[1], w, h] : spot([...out.values()], w, h));
+    const twin = base && widgets.find((o) => o.id !== widget.id && stackable(widget, o) && out.has(o.id) && clash(base.get(o.id), base.get(widget.id)));
+    // le décalage entre les deux cartes est conservé
+    out.set(widget.id, twin
+      ? fit([out.get(twin.id)[0] + base.get(widget.id)[0] - base.get(twin.id)[0], out.get(twin.id)[1] + base.get(widget.id)[1] - base.get(twin.id)[1], w, h])
+      : spot([...out.values()], w, h));
   }
   return out;
 }
