@@ -21,6 +21,15 @@ export const fit = ([x, y, w, h]) => {
   return [Math.max(0, Math.min(COLS - width, Math.round(x))), Math.max(0, Math.min(2000, Math.round(y))), width, Math.max(3, Math.min(400, Math.round(h)))];
 };
 
+// deux cartes à condition d'affichage peuvent se partager la place : l'une ou l'autre se montre
+export const conditional = (w) => Boolean(w?.visible?.entity);
+
+/** Les positions qui gênent ce widget : toutes les autres, sauf entre cartes conditionnelles. */
+export function obstacles(page, places, widget) {
+  const shared = conditional(widget) ? new Set(page.cols.flat().filter(conditional).map((w) => w.id)) : new Set();
+  return [...places].filter(([id]) => id !== widget?.id && !shared.has(id)).map(([, place]) => place);
+}
+
 /** Première place libre, de haut en bas puis de gauche à droite. */
 export function spot(placed, w, h) {
   const bottom = placed.reduce((m, p) => Math.max(m, p[1] + p[3]), 0);
@@ -49,7 +58,9 @@ export function resolve(page, format) {
       w = format === "phone" ? from[2] : from[2] <= 12 ? 12 : COLS;
       h = from[3];
     }
-    out.set(widget.id, spot([...out.values()], w, h));
+    // superposée sur le format d'origine : elle reste superposée ici
+    const twin = base && conditional(widget) && widgets.find((o) => o.id !== widget.id && conditional(o) && out.has(o.id) && clash(base.get(o.id), base.get(widget.id)));
+    out.set(widget.id, twin ? [out.get(twin.id)[0], out.get(twin.id)[1], w, h] : spot([...out.values()], w, h));
   }
   return out;
 }

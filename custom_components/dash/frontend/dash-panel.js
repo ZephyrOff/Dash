@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.5";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, popupRect, resolve, spot } from "./grid.js?v=0.11.5";
-import { convert } from "./yaml-import.js?v=0.11.5";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.5";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.5";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.11.6";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.11.6";
+import { convert } from "./yaml-import.js?v=0.11.6";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.11.6";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.11.6";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -489,7 +489,7 @@ class DashPanel extends HTMLElement {
           ${p.style?.orientation === "portrait" && !this.popup && g.cols.length > 2 ? '<p class="muted">En vertical, plus de 2 colonnes deviennent étroites sur une tablette.</p>' : ""}
           <div id="stage"><div id="device"></div></div>
           ${this.free && this.format === "phone" && !g.layout?.phone ? '<p class="muted">Le téléphone montre la version verticale réduite : ce que tu déplaces ici la modifie aussi.</p>' : ""}
-          <p class="muted">${this.free ? "Tire une carte pour la poser où tu veux, tire la pastille pour la redimensionner (au clavier : flèches, Maj + flèches). En rouge, la place est prise." : "Glisse un widget sur l'écran, y compris dans une carte groupe."} Les états affichés sont ceux de ta maison ; toucher l'aperçu ne commande rien. Un widget pâle est masqué en ce moment par sa condition.</p>
+          <p class="muted">${this.free ? "Molette pour faire défiler l'écran ; tirer une carte vers le bas le fait défiler aussi. Tire une carte pour la poser où tu veux, tire la pastille pour la redimensionner (au clavier : flèches, Maj + flèches). En rouge, la place est prise." : "Glisse un widget sur l'écran, y compris dans une carte groupe."} Les états affichés sont ceux de ta maison ; toucher l'aperçu ne commande rien. Un widget pâle est masqué en ce moment par sa condition.</p>
         </div>
         <aside class="card inspector" data-scroll="inspector">${found ? this.inspector(found) : this.sidePanel()}</aside>
       </div>`;
@@ -603,7 +603,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.5");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.11.6");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";
@@ -956,7 +956,8 @@ class DashPanel extends HTMLElement {
     } else {
       const rule = w.visible || {};
       body = this.entityInput("Afficher seulement si…", "w.visible.entity", rule.entity, [])
-        + (rule.entity ? select("Condition", "w.visible.invert", rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", "w.visible.state", rule.state || "on") : "");
+        + (rule.entity ? select("Condition", "w.visible.invert", rule.invert ? 1 : 0, [[0, "est égal à"], [1, "est différent de"]]) + input("État", "w.visible.state", rule.state || "on") : "")
+        + (this.free ? '<p class="muted">Deux cartes qui ont chacune une condition peuvent être posées au même endroit. Dans l\'aperçu, retouche la pile pour choisir l\'autre.</p>' : "");
     }
     const free = this.free && !group;
     return `<div class="ihead"><span class="ibadge">${icon(w.icon || type.i)}</span><h2>${type.n}</h2>
@@ -1089,7 +1090,7 @@ class DashPanel extends HTMLElement {
   putNew(w, at) {
     const all = this.places();
     delete all[w.id];
-    const others = Object.entries(all).filter(([id]) => id !== w.id).map(([, p]) => p);
+    const others = obstacles(this.page, Object.entries(all), w);
     let [width, height] = defaultSize(w);
     if (this.layoutKey() === "phone") width = Math.max(12, width);
     const wanted = at && fit([at[0], at[1], width, height]);
@@ -1104,7 +1105,7 @@ class DashPanel extends HTMLElement {
     this.page.cols[0].push(w);
     this.page.layout[this.layoutKey()] = places;
     this.putNew(w, at);
-    this.sel = w.id;
+    this.sel = this.shown = w.id;
     this.changed();
   }
 
@@ -1163,13 +1164,17 @@ class DashPanel extends HTMLElement {
     return [Math.floor((x - r.left) / (r.width / COLS)), Math.max(0, Math.floor((y - r.top) / (ROW * scale)))];
   }
 
-  moveFree(event, drag) {
+  moveFree(event, drag, again) {
     const board = this.board();
+    const scroller = board.parentElement;
+    drag.scrolled ??= scroller.scrollTop;
+    drag.last = { clientX: event.clientX, clientY: event.clientY };
     const cell = board.querySelector(`[data-cell="${drag.free}"]`);
     const r = board.getBoundingClientRect();
     const scale = r.width / board.offsetWidth;
     const dx = Math.round((event.clientX - drag.x) / (r.width / COLS));
-    const dy = Math.round((event.clientY - drag.y) / (ROW * scale));
+    // le défilement depuis la prise de la carte compte comme un déplacement
+    const dy = Math.round((event.clientY - drag.y) / (ROW * scale) + (scroller.scrollTop - drag.scrolled) / ROW);
     const [x, y, w, h] = drag.from;
     drag.place = fit(drag.size ? [x, y, w + dx, h + dy] : [x + dx, y + dy, w, h]);
     cell.style.left = `${(drag.place[0] / COLS) * 100}%`;
@@ -1186,10 +1191,42 @@ class DashPanel extends HTMLElement {
       cell.style.pointerEvents = "";
       if (zone) { drag.group = zone.dataset.zone; zone.classList.add("zone-on"); }
     }
-    const others = Object.entries(Object.fromEntries(resolve(this.page, this.format))).filter(([id]) => id !== drag.free);
-    drag.bad = !drag.group && others.some(([, p]) => clash(p, drag.place));
+    const others = obstacles(this.page, resolve(this.page, this.format), this.find(drag.free).w);
+    drag.bad = !drag.group && others.some((p) => clash(p, drag.place));
     cell.classList.add("moving");
     cell.classList.toggle("bad", drag.bad);
+    if (!again) this.autoScroll(drag, scroller);
+  }
+
+  /** Carte tirée près du haut ou du bas de l'écran : la page défile tant qu'on y reste. */
+  autoScroll(drag, scroller) {
+    clearInterval(this.scrollTimer);
+    const r = scroller.getBoundingClientRect();
+    const y = drag.last.clientY;
+    const step = y > r.bottom - 50 ? 12 : y < r.top + 40 && scroller.scrollTop > 0 ? -12 : 0;
+    if (!step) return;
+    this.scrollTimer = setInterval(() => {
+      if (this.drag !== drag || !scroller.isConnected) return clearInterval(this.scrollTimer);
+      scroller.scrollTop += step;
+      this.moveFree(drag.last, drag, true);
+    }, 40);
+  }
+
+  /** Cartes superposées sous le pointeur : la suivante après celle déjà choisie. */
+  below(drag) {
+    const found = new Set(this.shadowRoot.elementsFromPoint(drag.x, drag.y).map((e) => e.closest?.(".screen [data-cell]")?.dataset.cell).filter(Boolean));
+    const pile = this.page.cols.flat().map((w) => w.id).filter((id) => found.has(id));
+    return pile.length > 1 ? pile[(pile.indexOf(this.sel) + 1) % pile.length] : null;
+  }
+
+  /** Amène dans l'écran la carte qu'on vient d'ajouter plus bas. */
+  reveal(host) {
+    const cell = host.querySelector(`[data-cell="${this.shown}"]`);
+    this.shown = null;
+    const scroller = cell?.closest(".freeform, .pfree");
+    if (!scroller) return;
+    const top = cell.offsetTop + cell.closest(".board").offsetTop;
+    if (top < scroller.scrollTop || top + cell.offsetHeight > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = Math.max(0, top - 40);
   }
 
   dropFree(drag) {
@@ -1221,8 +1258,8 @@ class DashPanel extends HTMLElement {
   }
 
   setPlace(place, tag) {
-    const others = [...resolve(this.page, this.format)].filter(([id]) => id !== this.sel);
-    if (others.some(([, p]) => clash(p, place))) return this.render();
+    const others = obstacles(this.page, resolve(this.page, this.format), this.find(this.sel).w);
+    if (others.some((p) => clash(p, place))) return this.render();
     this.snap(tag);
     this.places()[this.sel] = place;
     this.changed();
@@ -1334,12 +1371,22 @@ class DashPanel extends HTMLElement {
     if (!host) return;
     const tops = [...host.querySelectorAll(".col")].map((c) => c.scrollTop);
     const scrolled = host.querySelector(".freeform")?.scrollTop || 0;
+    const inPopup = host.querySelector(".pfree")?.scrollTop || 0;
     const assets = { format: this.format, ref: this.refSize(), tab: this.tabAt, image: (id) => this.image(id), history: (entity, hours) => this.curve(entity, hours), text: (source) => this.renderText(source),
       // la règle en cours d'édition est montrée même si elle n'est pas vraie
       force: this.itab === "states" && this.sel && this.ruleOpen >= 0 ? { id: this.sel, index: this.ruleOpen } : null };
     host.innerHTML = screenHTML(this.profile, this.pageIndex, this._hass, this.sel, this.frame(), assets, this.popup);
     const freeform = host.querySelector(".freeform");
     if (freeform) freeform.scrollTop = scrolled;
+    const pfree = host.querySelector(".pfree");
+    if (pfree) pfree.scrollTop = inPopup;
+    // trait « bas de l'écran » : ce qui est dessous demande de faire défiler
+    const page = host.querySelector(".freeform");
+    const screen = host.querySelector(".screen .zoom");
+    if (page && screen) page.style.setProperty("--fold", `${screen.offsetHeight - parseFloat(page.style.paddingTop || 0)}px`);
+    // cartes superposées : celle qu'on règle passe devant, sinon celle que sa condition montre
+    for (const cell of host.querySelectorAll(".cell")) cell.style.zIndex = cell.dataset.cell === this.sel ? 2 : cell.querySelector(".it.faded") ? 0 : 1;
+    if (this.shown) this.reveal(host);
     host.querySelectorAll(".col").forEach((c, i) => (c.scrollTop = tops[i] || 0));
     this._seen = this.entityStates();
     this.fit();
@@ -1460,6 +1507,7 @@ class DashPanel extends HTMLElement {
   }
 
   onUp() {
+    clearInterval(this.scrollTimer);
     const drag = this.drag;
     this.drag = null;
     if (!drag) return;
@@ -1480,6 +1528,7 @@ class DashPanel extends HTMLElement {
     if (drag.free && drag.moved) { this._swallow = true; this.sel = drag.free; return this.dropFree(drag); }
     if (!drag.moved) {
       drag.id ||= drag.free;
+      if (drag.id && drag.id === this.sel) drag.id = this.below(drag) || drag.id;
       // simple toucher sur un widget de l'aperçu : on le sélectionne
       if (drag.id) { this._swallow = true; if (this.sel !== drag.id) { this.ruleOpen = -1; this.palette = null; } this.sel = drag.id; this._tag = null; this.render(); }
       return;
@@ -1613,6 +1662,7 @@ class DashPanel extends HTMLElement {
       } else columns.reduce((a, c) => (c.length < a.length ? c : a)).push(w);
       this.sel = w.id;
     }
+    this.shown = this.sel;
     if (free) this.page.layout[this.layoutKey()] = places;
     this.yaml = null;
     this.changed();
@@ -2004,11 +2054,12 @@ class DashPanel extends HTMLElement {
         // les hauteurs sont réduites comme à l'écran, pour partir de la même allure
         const scale = Math.min(1, 390 / this.refSize()[0]);
         const rows = [...resolve(this.page, "portrait")].sort((a, b) => a[1][1] - b[1][1] || a[1][0] - b[1][0]);
-        const placed = [];
+        const placed = new Map();
         (this.page.layout ||= {}).phone = Object.fromEntries(rows.map(([id, [x, y, w, h]]) => {
           const place = [x, Math.round(y * scale), w, Math.max(3, Math.round(h * scale))];
-          while (placed.some((p) => clash(p, place))) place[1]++;
-          placed.push(place);
+          const widget = this.page.cols.flat().find((o) => o.id === id);
+          while (obstacles(this.page, placed, widget).some((p) => clash(p, place))) place[1]++;
+          placed.set(id, place);
           return [id, place];
         }));
         return this.changed();
@@ -2340,6 +2391,9 @@ main.dash{max-width:none;padding:0;gap:0}
 #stage{position:relative;overflow:hidden}
 #device{position:absolute;top:0;left:0;transform-origin:0 0;background:#050506;border-radius:36px;padding:22px}
 #device .screen{border-radius:8px}
+/* en édition : de la place sous la page pour y poser des cartes, et la limite de l'écran (sans ascenseur : il fausserait les largeurs) */
+#device .freeform .board{margin-bottom:320px}
+#device .freeform .board::after{content:"bas de l'écran";position:absolute;left:0;right:0;top:var(--fold,-99px);border-top:1px dashed #ffffff55;font-size:11px;color:#ffffff88;text-align:right;pointer-events:none}
 .dialog.yaml{display:flex;flex-direction:column;gap:10px;max-width:720px;padding:16px;overflow:auto}
 .yaml textarea{min-height:240px;font:13px/1.45 monospace;resize:vertical}
 .yaml .yfound ul{margin:4px 0 10px;padding-left:20px}.yaml .ynotes{color:var(--warning-color,#ff9800)}

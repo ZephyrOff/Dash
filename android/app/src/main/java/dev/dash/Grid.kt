@@ -50,6 +50,8 @@ object Grid {
     }
 
     /** Position de chaque widget : celle enregistrée pour ce format, sinon calculée. */
+    private fun conditional(widget: JSONObject) = widget.optJSONObject("visible")?.optString("entity").orEmpty().isNotEmpty()
+
     fun resolve(page: JSONObject, format: String): LinkedHashMap<String, Place> {
         // le téléphone non réglé est la version verticale, à l'identique
         if (format == "phone" && page.optJSONObject("layout")?.has("phone") != true) return resolve(page, "portrait")
@@ -73,7 +75,12 @@ object Grid {
                 w = if (format == "phone") from.w else if (from.w <= 12) 12 else COLS
                 h = from.h
             }
-            out[id] = spot(out.values, w, h)
+            // superposée sur le format d'origine : elle reste superposée ici
+            val twin = if (base != null && conditional(widget)) widgets.firstOrNull {
+                val other = it.getString("id")
+                other != id && conditional(it) && other in out && base[other]!!.clashes(base[id]!!)
+            } else null
+            out[id] = twin?.let { out[it.getString("id")]!!.let { place -> Place(place.x, place.y, w, h) } } ?: spot(out.values, w, h)
         }
         return out
     }
