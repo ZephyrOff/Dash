@@ -1,9 +1,9 @@
 // Panneau Dash : tablettes, profils et dashboards.
-import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.14.0";
-import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.14.0";
-import { convert } from "./yaml-import.js?v=0.14.0";
-import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.14.0";
-import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.14.0";
+import { DEVICES, PREVIEW_CSS, esc, icon, isImageIcon, screenHTML } from "./preview.js?v=0.14.1";
+import { COLS, ROW, FORMATS, clash, defaultSize, fit, fitRect, obstacles, popupRect, resolve, spot } from "./grid.js?v=0.14.1";
+import { convert } from "./yaml-import.js?v=0.14.1";
+import { BUTTONED, COMPOSABLE, DRESSABLE, hasComposer } from "./schema.js?v=0.14.1";
+import { SRC_ACTIONS, REMOTE_DEFAULT, ACTIONS, ALL_GESTURES, APPEARANCE, BACKGROUNDS, CATEGORIES, ELEMENTS, GESTURES, ICON_GESTURES, CARD_IMAGE, HALO, SPANS, STYLE_KEYS, TEMPLATE_TYPES, TYPES, PARTS, partOf, RULE_OPS, RULE_CHANGES, activeRule, defaultAction, haloFrom } from "./schema.js?v=0.14.1";
 
 const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -635,7 +635,7 @@ class DashPanel extends HTMLElement {
   }
 
   async openIcons(target) {
-    const { MDI_NAMES } = await import("./mdi-names.js?v=0.14.0");
+    const { MDI_NAMES } = await import("./mdi-names.js?v=0.14.1");
     this.closeIcons();
     const box = document.createElement("div");
     box.className = "picker";

@@ -58,6 +58,13 @@ Chaque tablette est un appareil avec : batterie, charge, page affichée, écran,
 
 Demande l'application Dash 0.9.5 : mettre à jour l'intégration et l'application ensemble. Projet renommé (ancien nom : Tabula) : le domaine Home Assistant devient `dash`, il faut donc réinstaller l'intégration et réappairer les tablettes.
 
+## Nouveau en 0.14.1
+
+Installer **l'intégration et l'application**.
+
+- **Images `/local` gardées sur la tablette** : elles ne sont redemandées que si le fichier change dans `www` (vérifié toutes les 30 secondes).
+- Cache d'images en mémoire agrandi : les fonds et les icônes ne se rechargent plus d'une page à l'autre.
+
 ## Nouveau en 0.14.0
 
 Installer **l'intégration et l'application**.

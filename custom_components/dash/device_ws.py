@@ -5,17 +5,24 @@ import asyncio
 import json
 import logging
 import secrets
+from datetime import timedelta
 
 from aiohttp import WSMsgType, web
 
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import TemplateError
-from homeassistant.helpers.event import TrackTemplate, async_track_state_change_event, async_track_template_result
+from homeassistant.helpers.event import (
+    TrackTemplate,
+    async_track_state_change_event,
+    async_track_template_result,
+    async_track_time_interval,
+)
 from homeassistant.helpers.template import Template
 
+from .assets import async_local_stamps
 from .const import DOMAIN, PROTOCOL, WS_URL
-from .hub import TEMPLATE_ERROR, ActionError, Hub, iter_templates
+from .hub import TEMPLATE_ERROR, ActionError, Hub, icon_paths, iter_templates
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,12 +43,16 @@ TELEMETRY_KEYS = {
 }
 
 
+FILE_CHECK = timedelta(seconds=30)
+
+
 class Session:
     def __init__(self, hass: HomeAssistant, hub: Hub, socket: web.WebSocketResponse, device_id: str) -> None:
         self.hass = hass
         self.hub = hub
         self.socket = socket
         self.device_id = device_id
+        self._files = None
         self._unsubscribe = None
         self._templates = None
         self._lock = asyncio.Lock()
@@ -61,7 +72,25 @@ class Session:
         if entities:
             self._unsubscribe = async_track_state_change_event(self.hass, list(entities), self._on_state)
         self._track_templates()
-        await self.async_send(self.hub.config_message(self.device_id))
+        message = self.hub.config_message(self.device_id)
+        # la tablette garde les images /local tant que leur empreinte ne change pas
+        paths = icon_paths(self.hub.profile_of(self.device_id))
+        message["files"] = await async_local_stamps(self.hass, paths)
+        await self.async_send(message)
+        if paths:
+            self._watch_files(paths, message["files"])
+
+    def _watch_files(self, paths: set[str], known: dict[str, str]) -> None:
+        async def check(_now) -> None:
+            found = await async_local_stamps(self.hass, paths)
+            if found != known:
+                known.clear()
+                known.update(found)
+                await self.async_send({"type": "files", "files": found})
+
+        if self._files:
+            self._files()
+        self._files = async_track_time_interval(self.hass, check, FILE_CHECK)
 
     def _track_templates(self) -> None:
         """Suit les modèles du profil et n'envoie que les textes qui changent."""
@@ -93,6 +122,9 @@ class Session:
         )
 
     def stop_tracking(self) -> None:
+        if self._files:
+            self._files()
+            self._files = None
         if self._unsubscribe:
             self._unsubscribe()
             self._unsubscribe = None

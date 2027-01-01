@@ -75,6 +75,22 @@ async def async_load_local(hass: HomeAssistant, url: str) -> str | None:
     return await hass.async_add_executor_job(_read_local, Path(hass.config.path("www")), url.removeprefix("/local/"))
 
 
+def _stamps(root: Path, urls: list[str]) -> dict[str, str]:
+    """Empreinte (date et taille) de chaque fichier : elle change quand son contenu change."""
+    base = root.resolve()
+    found = {}
+    for url in urls:
+        path = (base / url.removeprefix("/local/")).resolve()
+        if path.is_relative_to(base) and path.is_file():
+            stat = path.stat()
+            found[url] = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+    return found
+
+
+async def async_local_stamps(hass: HomeAssistant, urls: set[str]) -> dict[str, str]:
+    return await hass.async_add_executor_job(_stamps, Path(hass.config.path("www")), sorted(urls))
+
+
 async def async_entity_picture(hass: HomeAssistant, entity_id: str) -> str | None:
     """Vue d'une caméra, d'une entité image, ou pochette d'un lecteur."""
     domain = entity_id.split(".")[0]

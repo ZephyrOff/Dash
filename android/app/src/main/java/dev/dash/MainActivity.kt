@@ -74,7 +74,8 @@ class MainActivity : Activity(), Link.Listener, Actions {
     internal val states = HashMap<String, JSONObject?>()
     /** Dernières couleurs envoyées à chaque bande : Zigbee2MQTT ne permet pas de les relire. */
     internal val gradients = HashMap<String, MutableList<Int>>()
-    private val images = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    // assez grand pour garder les fonds et les icônes d'une page à l'autre
+    private val images = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 4).toInt().coerceIn(24 * 1024 * 1024, 128 * 1024 * 1024)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val awaiting = HashMap<String, (JSONObject) -> Unit>()
@@ -354,7 +355,12 @@ class MainActivity : Activity(), Link.Listener, Actions {
 
     override fun onMessage(message: JSONObject) {
         when (message.optString("type")) {
-            "config" -> configure(message)
+            "config" -> {
+                remember(message.optJSONObject("files"))
+                configure(message)
+            }
+            // un fichier /local a changé : la page est redessinée avec sa nouvelle version
+            "files" -> if (remember(message.optJSONObject("files"))) dashboard?.let { it.show(it.pageId) }
             "state" -> {
                 val entity = message.getString("entity_id")
                 val before = states[entity]?.optString("s")
@@ -617,12 +623,36 @@ class MainActivity : Activity(), Link.Listener, Actions {
 
     /**
      * Images du profil : en mémoire, puis sur le disque de la tablette, puis seulement alors demandées au serveur.
-     * Leur identifiant est l'empreinte de leur contenu : une image modifiée a un nouvel identifiant,
-     * le fichier gardé n'est donc jamais périmé.
+     * Une image envoyée au panneau a pour identifiant l'empreinte de son contenu ; une image /local est gardée
+     * sous l'empreinte annoncée par l'intégration. Le fichier gardé n'est donc jamais périmé.
      */
     private val imageDir by lazy { java.io.File(cacheDir, "images").apply { mkdirs() } }
     private val loading = HashMap<String, MutableList<(Bitmap) -> Unit>>()
     private val imageId = Regex("^[0-9a-f]{16}$")
+    private var stamps = HashMap<String, String>()
+
+    /** Empreintes des images /local ; vrai si l'une de celles déjà connues a changé. */
+    private fun remember(files: JSONObject?): Boolean {
+        val next = HashMap<String, String>()
+        files?.keys()?.forEach { next[it] = files.getString(it) }
+        val changed = stamps.any { (id, stamp) -> next[id] != stamp }
+        stamps = next
+        return changed
+    }
+
+    private fun digest(text: String) = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    /** Image ou SVG ; une icône /local trop grande est réduite à la lecture. */
+    private fun bitmapOf(bytes: ByteArray, limit: Int): Bitmap? = runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        val options = BitmapFactory.Options()
+        while (limit > 0 && maxOf(size.outWidth, size.outHeight) / (options.inSampleSize.coerceAtLeast(1) * 2) >= limit) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }.getOrNull() ?: vector(bytes)
 
     private fun prune() {
         val files = imageDir.listFiles()?.sortedBy { it.lastModified() } ?: return
@@ -650,13 +680,22 @@ class MainActivity : Activity(), Link.Listener, Actions {
     }.getOrNull()
 
     override fun image(id: String, done: (Bitmap) -> Unit) {
-        images.get(id)?.let { return done(it) }
-        loading[id]?.let { it.add(done); return }
-        loading[id] = mutableListOf(done)
-        val file = if (imageId.matches(id)) java.io.File(imageDir, "$id.jpg") else null
+        val local = !imageId.matches(id)
+        val stamp = if (local) stamps[id] else null
+        val key = if (stamp != null) "$id@$stamp" else id
+        images.get(key)?.let { return done(it) }
+        loading[key]?.let { it.add(done); return }
+        loading[key] = mutableListOf(done)
+        // sans empreinte (intégration ancienne ou fichier absent), rien n'est gardé sur la tablette
+        val file = when {
+            !local -> java.io.File(imageDir, "$id.jpg")
+            stamp != null -> java.io.File(imageDir, "${digest(key)}.img")
+            else -> null
+        }
+        val limit = if (local) 512 else 0
         fun finish(bitmap: Bitmap?) {
-            if (bitmap != null) images.put(id, bitmap)
-            val waiting = loading.remove(id) ?: return
+            if (bitmap != null) images.put(key, bitmap)
+            val waiting = loading.remove(key) ?: return
             if (bitmap != null) waiting.forEach { it(bitmap) }
         }
         fun fromServer() {
@@ -664,14 +703,14 @@ class MainActivity : Activity(), Link.Listener, Actions {
                 decoder.execute {
                     val data = message.optString("data").takeIf { !message.isNull("data") && it.isNotEmpty() }
                     val bytes = data?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    val bitmap = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() ?: vector(it) }
+                    val bitmap = bytes?.let { bitmapOf(it, limit) }
                     if (bitmap != null && bytes != null && file != null) runCatching { file.writeBytes(bytes); prune() }
                     main.post { finish(bitmap) }
                 }
             }
         }
         decoder.execute {
-            val kept = file?.takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
+            val kept = file?.takeIf { it.exists() }?.let { runCatching { bitmapOf(it.readBytes(), limit) }.getOrNull() }
             if (kept != null) file?.setLastModified(System.currentTimeMillis())
             main.post { if (kept != null) finish(kept) else fromServer() }
         }
